@@ -1,3 +1,5 @@
+import { computeLocalPrice, LOCAL_PRICE_COMMODITIES, type FutureClose, type WeeklyPrice } from "./local-price.js";
+
 type PriceRow = {
   trade_date: string;
   asset: string;
@@ -570,4 +572,31 @@ export async function getPhysicalMarketHistory(productId: number, uf: string) {
     uf: `eq.${uf}`,
     order: "week_end.asc",
   }));
+}
+
+let localPriceCache: { at: number; data: ReturnType<typeof computeLocalPrice> } | null = null;
+
+/** Base por estado (CONAB x B3) dos ultimos 12 meses. */
+export async function getLocalPriceThermometer() {
+  if (localPriceCache && Date.now() - localPriceCache.at < PHYSICAL_CACHE_TTL_MS) return localPriceCache.data;
+
+  // 12 meses de janela mais a folga dos dados que chegam com atraso.
+  const since = new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10);
+  const [prices, closes] = await Promise.all([
+    fetchPaged<WeeklyPrice>("conab_physical_prices", new URLSearchParams({
+      select: "product_id,uf,week_start,week_end,price_kg,sale_unit_kg",
+      product_id: `in.(${LOCAL_PRICE_COMMODITIES.map((item) => item.productId).join(",")})`,
+      week_end: `gte.${since}`,
+      order: "product_id.asc,uf.asc,week_end.asc",
+    })),
+    fetchPaged<FutureClose>(env().pricesTable, new URLSearchParams({
+      select: "asset,trade_date,close",
+      asset: `in.(${LOCAL_PRICE_COMMODITIES.map((item) => item.asset).join(",")})`,
+      trade_date: `gte.${since}`,
+      order: "asset.asc,trade_date.asc",
+    })),
+  ]);
+  const data = computeLocalPrice(prices, closes);
+  if (data.some((item) => item.states.length > 0)) localPriceCache = { at: Date.now(), data };
+  return data;
 }

@@ -11,7 +11,8 @@
     "lint": "tsc --noEmit",
     "test:contract": "node tests/api-contract.test.mjs",
     "test:access": "tsx tests/access.test.ts",
-    "test": "npm run test:contract && npm run test:access"
+    "test:local-price": "tsx tests/local-price.test.ts",
+    "test": "npm run test:contract && npm run test:access && npm run test:local-price"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",

@@ -5,15 +5,18 @@ import TopNav from "./components/TopNav";
 import Dashboard from "./views/Dashboard";
 import MarketData from "./views/MarketData";
 import PhysicalMarket from "./views/PhysicalMarket";
+import LocalPrice from "./views/LocalPrice";
 import Premium from "./views/Premium";
 import Analysis from "./views/Analysis";
 import Pricing from "./views/Pricing";
 import Profile from "./views/Profile";
-import { BarChart3, BrainCircuit, Crown, LayoutDashboard, Wheat } from "lucide-react";
+import { BarChart3, BrainCircuit, Crown, LayoutDashboard, Thermometer, Wheat } from "lucide-react";
 import { AuthSession, ensureAuthSeedUsers, getSession, login, logout, RegisterInput, registerFreeAccount, SESSION_EXPIRED_EVENT } from "./auth";
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<View>("dashboard");
+  const [currentView, setCurrentView] = useState<View>(() =>
+    new URLSearchParams(window.location.search).get("tela") === "preco-local" ? "local-price" : "dashboard",
+  );
   const [session, setSession] = useState<AuthSession | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [marketSearch, setMarketSearch] = useState("");
@@ -72,6 +75,8 @@ export default function App() {
         return <React.Fragment key={marketSearch}><MarketData session={session} initialSearch={marketSearch} /></React.Fragment>;
       case "physical-market":
         return <PhysicalMarket />;
+      case "local-price":
+        return <LocalPrice />;
       case "premium":
         return <Premium isPremium={isPremium} onViewChange={goToView} />;
       case "analysis":
@@ -151,6 +156,14 @@ export default function App() {
         >
           <Wheat size={18} />
           <span className="text-[10px] font-bold">Físico</span>
+        </button>
+        <button
+          onClick={() => goToView("local-price")}
+          className={`min-w-12 min-h-12 flex flex-col items-center justify-center gap-1 rounded-lg ${currentView === "local-price" ? "text-[#a1d494]" : "text-[#c3c8c1] opacity-70"}`}
+          aria-label="Abrir termômetro do preço local"
+        >
+          <Thermometer size={18} />
+          <span className="text-[10px] font-bold">Preço local</span>
         </button>
         <button
           onClick={() => goToView("analysis")}

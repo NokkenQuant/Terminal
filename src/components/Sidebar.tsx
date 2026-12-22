@@ -1,5 +1,5 @@
 import React from "react";
-import { LayoutDashboard, BarChart3, BrainCircuit, Crown, User, Stars, Wheat } from "lucide-react";
+import { LayoutDashboard, BarChart3, BrainCircuit, Crown, User, Stars, Thermometer, Wheat } from "lucide-react";
 import { View } from "../types";
 import { AuthSession } from "../auth";
 
@@ -13,6 +13,7 @@ export default function Sidebar({ currentView, onViewChange, session }: SidebarP
   const isPremium = session?.plan === "premium";
   const menuItems: Array<{ id: View; label: string; icon: React.ComponentType<any>; premium?: boolean }> = [
     { id: "dashboard", label: "Painel", icon: LayoutDashboard },
+    { id: "local-price", label: "Preço Local", icon: Thermometer },
     { id: "market-data", label: "Dados de Mercado", icon: BarChart3 },
     { id: "physical-market", label: "Mercado Físico", icon: Wheat },
     { id: "analysis", label: "Análise de Ativos", icon: BrainCircuit, premium: true },

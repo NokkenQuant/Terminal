@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ArrowUpRight, ArrowDownRight, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, ArrowDownRight, RefreshCw, Thermometer } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import ReferenceDate from '../components/ReferenceDate';
 import { formatIsoDate } from '../dates';
@@ -151,6 +151,18 @@ export default function Dashboard({ session, onViewChange }: DashboardProps) {
           </button>
         </div>
       </header>
+
+      <button
+        onClick={() => onViewChange('local-price')}
+        className="w-full text-left bg-[#1b2a19] hover:bg-[#20331d] border border-[#a1d494]/30 rounded-xl px-4 py-4 flex items-center gap-4"
+      >
+        <Thermometer size={24} className="shrink-0 text-[#a1d494]" />
+        <span className="flex-1">
+          <span className="block font-headline font-bold text-[#e2e3df]">O preço no seu estado está bom?</span>
+          <span className="block text-xs text-[#c3c8c1]">Compare milho e boi gordo com a bolsa e com o último ano.</span>
+        </span>
+        <span className="shrink-0 text-xs font-bold text-[#a1d494]">Ver<span className="hidden sm:inline"> termômetro</span></span>
+      </button>
 
       {!ready || visibleAssets.length === 0 ? (
         <p role="status" className="bg-[#1e201e] rounded-2xl p-10 text-center text-sm text-[#c3c8c1]">
