@@ -221,7 +221,7 @@ export default function Analysis() {
   if (accessError) {
     return (
       <section className="bg-[#1e201e] rounded-2xl border border-[#434843]/10 p-8">
-        <h1 className="text-2xl font-headline font-extrabold text-[#e2e3df] mb-2">Analise de Ativos bloqueada</h1>
+        <h1 className="text-2xl font-headline font-extrabold text-[#e2e3df] mb-2">Análise de Ativos bloqueada</h1>
         <p className="text-sm text-[#c3c8c1]">{accessError}</p>
       </section>
     );
@@ -476,7 +476,7 @@ export default function Analysis() {
             <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
               <h3 className="text-lg font-bold font-headline flex items-center gap-2 text-[#e2e3df]">
                 <Activity size={20} className="text-[#a1d494]" />
-                Métricas Quantitativas (Supabase)
+                Métricas Quantitativas
               </h3>
               <div className="flex flex-wrap gap-3">
                 <div>

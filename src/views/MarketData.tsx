@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Search, Filter, FileDown, Bell, Star, Ship, Info, RefreshCw, ArrowDownToLine, X } from 'lucide-react';
+import { Search, FileDown, Bell, Star, RefreshCw, ArrowDownToLine, X } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip } from 'recharts';
 import { addPriceAlertAsync, addWatchlistAssetAsync, AlertDirection, AuthSession, getPriceAlertsAsync, getWatchlistAssetsAsync, PriceAlert, removeWatchlistAssetAsync } from '../auth';
 import ReferenceDate from '../components/ReferenceDate';
 import { formatIsoDate } from '../dates';
+import { contractUnit, withContractNames } from '../data/contractUnits';
+
+const searchable = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 interface CommodityData {
   name: string;
@@ -28,13 +31,13 @@ interface HistoricalPoint {
 
 type MarketDataProps = {
   session: AuthSession | null;
+  initialSearch?: string;
 };
 
-export default function MarketData({ session }: MarketDataProps) {
+export default function MarketData({ session, initialSearch = '' }: MarketDataProps) {
   const [data, setData] = useState<CommodityData[]>([]);
-  const [searchAsset, setSearchAsset] = useState('');
+  const [searchAsset, setSearchAsset] = useState(initialSearch);
   const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState('Diario');
 
   const [selectedAsset, setSelectedAsset] = useState<CommodityData | null>(null);
   const [startDate, setStartDate] = useState(new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0]);
@@ -52,10 +55,9 @@ export default function MarketData({ session }: MarketDataProps) {
   const [alertExpiryInput, setAlertExpiryInput] = useState('');
   const [alertDirection, setAlertDirection] = useState<AlertDirection>('above');
   const historyCache = useRef<Record<string, HistoricalPoint[]>>({});
-  const chartStartInputRef = useRef<HTMLInputElement | null>(null);
   const assetOptions = Array.from(new Set(data.map((d) => d.asset))).sort();
   const filteredData = searchAsset
-    ? data.filter((d) => d.asset.toLowerCase().includes(searchAsset.toLowerCase()))
+    ? data.filter((d) => searchable(`${d.name} ${d.asset.replaceAll('_', ' ')} ${d.asset} ${d.ticker}`).includes(searchable(searchAsset.trim())))
     : data;
   const chartData = [...historicalData]
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
@@ -68,13 +70,13 @@ export default function MarketData({ session }: MarketDataProps) {
       volume: point.volume ?? null,
     }));
 
-  const fetchData = async (selectedPeriod: string) => {
+  const fetchData = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/market-data?period=${selectedPeriod}`);
+      const response = await fetch('/api/market-data');
       const jsonData = await response.json();
       if (Array.isArray(jsonData)) {
-        setData(jsonData);
+        setData(withContractNames(jsonData));
       } else {
         console.error("API returned non-array data:", jsonData);
         setData([]);
@@ -88,8 +90,8 @@ export default function MarketData({ session }: MarketDataProps) {
   };
 
   useEffect(() => {
-    fetchData(period);
-  }, [period]);
+    fetchData();
+  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -112,8 +114,8 @@ export default function MarketData({ session }: MarketDataProps) {
   }, [session]);
 
   const downloadCSV = () => {
-    const headers = ["Nome", "Ticker", "Mercado", "Data de referência", "Preço", "Variação", "% Variação"];
-    const rows = data.map(c => [c.name, c.ticker, c.market, c.trade_date || '', c.price, c.change, c.changePercent]);
+    const headers = ["Nome", "Ticker", "Mercado", "Data de referência", "Preço", "Unidade", "Variação", "% Variação"];
+    const rows = data.map(c => [c.name, c.ticker, c.market, c.trade_date || '', c.price, contractUnit(c.asset), c.change, c.changePercent]);
     
     const csvContent = [
       headers.join(","),
@@ -124,7 +126,7 @@ export default function MarketData({ session }: MarketDataProps) {
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
     link.setAttribute("href", url);
-    link.setAttribute("download", `market_data_${period.toLowerCase()}.csv`);
+    link.setAttribute("download", 'cotacoes.csv');
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
@@ -142,7 +144,7 @@ export default function MarketData({ session }: MarketDataProps) {
       return;
     }
     try {
-      const response = await fetch(`/api/historical/${symbol}?startDate=${effectiveStartDate}&endDate=${effectiveEndDate}`);
+      const response = await fetch(`/api/historical/${encodeURIComponent(symbol)}?startDate=${effectiveStartDate}&endDate=${effectiveEndDate}`);
       const jsonData = await response.json();
       if (Array.isArray(jsonData)) {
         historyCache.current[cacheKey] = jsonData;
@@ -166,7 +168,7 @@ export default function MarketData({ session }: MarketDataProps) {
   const downloadHistoricalCSV = () => {
     if (!selectedAsset || historicalData.length === 0) return;
     
-    const headers = ["Data", "Abertura", "Maxima", "Minima", "Fechamento", "Volume"];
+    const headers = ["Data", "Abertura", "Máxima", "Mínima", "Fechamento", "Volume"];
     const rows = historicalData.map(h => [
       formatIsoDate(h.date),
       h.open?.toFixed(2),
@@ -199,7 +201,7 @@ export default function MarketData({ session }: MarketDataProps) {
 
   const createAlert = async (asset: string) => {
     if (!session) {
-      notifyAction('Entre com conta free para criar alerta.');
+      notifyAction('Entre na sua conta para criar alerta.');
       return;
     }
     const targetPrice = Number(alertTargetPriceInput);
@@ -228,24 +230,13 @@ export default function MarketData({ session }: MarketDataProps) {
       <section className="mb-8">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-6">
           <div>
-            <h1 className="text-4xl font-headline font-extrabold text-[#e2e3df] tracking-tight mb-2">Cockpit de Dados de Mercado</h1>
-            <p className="text-[#c3c8c1] text-sm">Acompanhamento de commodities com dados consolidados do Supabase.</p>
-          </div>
-          <div className="flex gap-2 p-1 bg-[#1a1c1a] rounded-xl">
-            {['Diario', 'Semanal', 'Mensal'].map((p) => (
-              <button 
-                key={p}
-                onClick={() => setPeriod(p)}
-                className={`px-6 py-2 font-bold text-xs rounded-lg transition-all ${period === p ? 'bg-[#292a28] text-[#a1d494] shadow-sm' : 'text-[#c3c8c1] hover:text-[#e2e3df]'}`}
-              >
-                {p}
-              </button>
-            ))}
+            <h1 className="text-3xl font-headline font-extrabold text-[#e2e3df] tracking-tight mb-2">Dados de Mercado</h1>
+            <p className="text-[#c3c8c1] text-sm">Contratos futuros agrícolas, com preço de fechamento e data de referência.</p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-[#1e201e] rounded-2xl border border-[#434843]/10">
-          <div className="col-span-2 relative">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-[#1e201e] rounded-2xl border border-[#434843]/10">
+          <div className="md:col-span-2 relative">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#c3c8c1]" />
             <input 
               type="text"
@@ -253,7 +244,7 @@ export default function MarketData({ session }: MarketDataProps) {
               onChange={(e) => setSearchAsset(e.target.value)}
               list="asset-options"
               className="w-full bg-[#0d0f0d] border-none rounded-lg py-2.5 pl-10 pr-4 text-sm text-[#e2e3df] placeholder:text-[#c3c8c1]/50 focus:ring-1 focus:ring-[#e9c349]" 
-              placeholder="Pesquisar por asset (ex: SOJA_EUA)..." 
+              placeholder="Buscar ativo (ex.: soja, café, boi)" 
             />
             <datalist id="asset-options">
               {assetOptions.map((asset) => (
@@ -261,28 +252,16 @@ export default function MarketData({ session }: MarketDataProps) {
               ))}
             </datalist>
           </div>
-          <div className="relative">
-            <select
-              disabled
-              title="Filtro regional em breve"
-              className="w-full bg-[#0d0f0d] border-none rounded-lg py-2.5 px-4 text-sm text-[#c3c8c1] focus:ring-1 focus:ring-[#e9c349] appearance-none opacity-60 cursor-not-allowed"
-            >
-              <option>Todas as Regiões - em breve</option>
-              <option>América do Norte</option>
-              <option>América do Sul (BRA/ARG)</option>
-              <option>Mar Negro / UE</option>
-            </select>
-          </div>
           <div className="flex gap-2">
             <button 
-              onClick={() => fetchData(period)}
-              className="flex-1 bg-[#333533] hover:bg-[#383a37] text-[#e2e3df] text-xs font-bold rounded-lg flex items-center justify-center gap-2"
+              onClick={fetchData}
+              className="flex-1 py-2.5 bg-[#333533] hover:bg-[#383a37] text-[#e2e3df] text-xs font-bold rounded-lg flex items-center justify-center gap-2"
             >
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Atualizar
             </button>
             <button 
               onClick={downloadCSV}
-              className="flex-1 bg-[#a1d494] text-[#0a3909] text-xs font-bold rounded-lg flex items-center justify-center gap-2"
+              className="flex-1 py-2.5 bg-[#a1d494] text-[#0a3909] text-xs font-bold rounded-lg flex items-center justify-center gap-2"
             >
               <FileDown size={14} /> Baixar CSV
             </button>
@@ -291,17 +270,18 @@ export default function MarketData({ session }: MarketDataProps) {
       </section>
 
       <section className="bg-[#1e201e] rounded-2xl border border-[#434843]/10 p-4">
-        <h2 className="text-sm font-bold text-[#e2e3df] mb-2">Conta free: lista de acompanhamento e alertas</h2>
+        <h2 className="text-sm font-bold text-[#e2e3df] mb-2">Favoritos e alertas</h2>
         {!session ? (
-          <p className="text-xs text-[#c3c8c1]">Entre com conta free no icone de usuario para salvar watchlist e alertas.</p>
+          <p className="text-xs text-[#c3c8c1]">Entre na sua conta gratuita para salvar favoritos e cadastrar alertas.</p>
         ) : (
           <div className="space-y-3">
+            <p className="text-xs text-[#e9c349]">Os alertas ficam salvos, mas o envio de avisos ainda está em desenvolvimento.</p>
             <div className="flex flex-wrap gap-2">
               <input
                 type="text"
                 value={quickAssetInput}
                 onChange={(e) => setQuickAssetInput(e.target.value)}
-                placeholder="Digite um asset (ex: SOJA_EUA)"
+                placeholder="Código do ativo (ex.: SOJA_EUA)"
                 className="bg-[#0d0f0d] border border-[#434843]/20 rounded px-3 py-2 text-xs text-[#e2e3df] min-w-[240px]"
               />
               <button
@@ -311,11 +291,11 @@ export default function MarketData({ session }: MarketDataProps) {
                   await addWatchlistAssetAsync(value.toUpperCase());
                   setWatchlist(await getWatchlistAssetsAsync());
                   setQuickAssetInput('');
-                  notifyAction('Ativo adicionado na watchlist.');
+                  notifyAction('Ativo adicionado aos favoritos.');
                 }}
                 className="bg-[#333533] hover:bg-[#383a37] text-[#e2e3df] px-3 py-2 rounded text-xs font-bold"
               >
-                Salvar watchlist
+                Salvar favorito
               </button>
               <button
                 onClick={async () => {
@@ -345,7 +325,7 @@ export default function MarketData({ session }: MarketDataProps) {
                 step="0.0001"
                 value={alertTargetPriceInput}
                 onChange={(e) => setAlertTargetPriceInput(e.target.value)}
-                placeholder="Preco alvo"
+                placeholder="Preço alvo"
                 className="bg-[#0d0f0d] border border-[#434843]/20 rounded px-3 py-2 text-xs text-[#e2e3df]"
               />
               <input
@@ -365,7 +345,7 @@ export default function MarketData({ session }: MarketDataProps) {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="bg-[#121412] border border-[#434843]/20 rounded-lg p-3">
-                <p className="text-[11px] font-bold text-[#c3c8c1] mb-2">Watchlist</p>
+                <p className="text-[11px] font-bold text-[#c3c8c1] mb-2">Favoritos</p>
                 <p className="text-xs text-[#e2e3df]">{watchlist.length ? watchlist.join(', ') : 'Sem ativos salvos.'}</p>
               </div>
               <div className="bg-[#121412] border border-[#434843]/20 rounded-lg p-3">
@@ -374,7 +354,7 @@ export default function MarketData({ session }: MarketDataProps) {
                   {alerts.length
                     ? alerts
                         .slice(0, 3)
-                        .map((a) => `${a.asset} alvo ${Number(a.targetPrice).toLocaleString('pt-BR')} ate ${formatIsoDate(a.expiresAt)}`)
+                        .map((a) => `${a.asset} alvo ${Number(a.targetPrice).toLocaleString('pt-BR')} até ${formatIsoDate(a.expiresAt)}`)
                         .join(', ')
                     : 'Sem alertas salvos.'}
                 </p>
@@ -391,9 +371,9 @@ export default function MarketData({ session }: MarketDataProps) {
             <thead>
               <tr className="bg-[#1a1c1a]">
                 <th className="px-6 py-4 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1]">Ativo / Ticker</th>
-                <th className="px-4 py-4 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1]">Mercado</th>
+                <th className="hidden md:table-cell px-4 py-4 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1]">Mercado</th>
                 <th className="px-4 py-4 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Preço Atual</th>
-                <th className="px-4 py-4 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Variação</th>
+                <th className="hidden md:table-cell px-4 py-4 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Variação</th>
                 <th className="px-4 py-4 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">% Variação</th>
                 <th className="px-6 py-4 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Ações</th>
               </tr>
@@ -403,7 +383,13 @@ export default function MarketData({ session }: MarketDataProps) {
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-[#c3c8c1]">
                     <RefreshCw className="animate-spin mx-auto mb-2" size={24} />
-                    Carregando dados do Supabase...
+                    Carregando cotações...
+                  </td>
+                </tr>
+              ) : filteredData.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-12 text-center text-[#c3c8c1]">
+                    {data.length === 0 ? 'Não foi possível carregar as cotações.' : 'Nenhum ativo encontrado para esta busca.'}
                   </td>
                 </tr>
               ) : filteredData.map((c) => (
@@ -423,22 +409,23 @@ export default function MarketData({ session }: MarketDataProps) {
                       <div className={`w-2 h-8 rounded-full ${c.change > 0 ? 'bg-[#a1d494]' : 'bg-[#ffb4ab]'}`}></div>
                       <div>
                         <div className="font-bold">{c.name}</div>
-                        <div className="text-[10px] text-[#c3c8c1] uppercase">{c.asset} / {c.ticker}</div>
+                        <div className="hidden md:block text-[10px] text-[#c3c8c1] uppercase">{c.asset} / {c.ticker}</div>
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="hidden md:table-cell px-4 py-4">
                     <span className="px-2 py-1 bg-[#0d0f0d] rounded text-[10px] font-bold border border-[#434843]/10">{c.market}</span>
                   </td>
                   <td className="px-4 py-4 text-right tabular-nums font-bold">
                     {c.price.toLocaleString('pt-BR')}
+                    <div className="text-[11px] font-normal text-[#9ea39d] whitespace-nowrap">{contractUnit(c.asset)}</div>
                     <div className="font-normal"><ReferenceDate date={c.trade_date} /></div>
                   </td>
-                  <td className={`px-4 py-4 text-right tabular-nums ${c.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
-                    {c.change > 0 ? '+' : ''}{c.change.toFixed(2)}
+                  <td className={`hidden md:table-cell px-4 py-4 text-right tabular-nums ${c.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
+                    {c.change > 0 ? '+' : ''}{c.change.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
                   <td className={`px-4 py-4 text-right tabular-nums ${c.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
-                    {c.change > 0 ? '+' : ''}{c.changePercent.toFixed(2)}%
+                    {c.change > 0 ? '+' : ''}{c.changePercent.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2 opacity-100">
@@ -462,11 +449,11 @@ export default function MarketData({ session }: MarketDataProps) {
                         onClick={async (event) => {
                           event.stopPropagation();
                           if (!session) {
-                            notifyAction('Entre com conta free para criar alerta.');
+                            notifyAction('Entre na sua conta para criar alerta.');
                             return;
                           }
                           if (!alertTargetPriceInput || !alertExpiryInput) {
-                            notifyAction('Defina preco alvo e data limite no painel de alertas.');
+                            notifyAction('Defina preço alvo e data limite no painel de alertas.');
                             setAlertAssetInput(c.asset);
                             return;
                           }
@@ -482,16 +469,16 @@ export default function MarketData({ session }: MarketDataProps) {
                         onClick={async (event) => {
                           event.stopPropagation();
                           if (!session) {
-                            notifyAction('Entre com conta free para usar favoritos.');
+                            notifyAction('Entre na sua conta para usar favoritos.');
                             return;
                           }
                           const isFav = watchlist.includes(c.asset);
                           if (isFav) {
                             await removeWatchlistAssetAsync(c.asset);
-                            notifyAction(`${c.name} removido do portfolio.`);
+                            notifyAction(`${c.name} removido dos favoritos.`);
                           } else {
                             await addWatchlistAssetAsync(c.asset);
-                            notifyAction(`${c.name} adicionado ao portfolio.`);
+                            notifyAction(`${c.name} adicionado aos favoritos.`);
                           }
                           setWatchlist(await getWatchlistAssetsAsync());
                         }}
@@ -512,34 +499,24 @@ export default function MarketData({ session }: MarketDataProps) {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-lg font-headline font-bold text-[#e2e3df]">
-                Gráfico de Cotações: {selectedAsset.name} ({selectedAsset.asset})
+                Gráfico de Cotações: {selectedAsset.name} ({contractUnit(selectedAsset.asset) || selectedAsset.asset})
               </h2>
-              <p className="text-xs text-[#c3c8c1]">Clique em outro ativo na tabela para trocar o grafico.</p>
-              <input
-                ref={chartStartInputRef}
-                type="date"
-                value={chartStartDate}
-                onChange={(e) => setChartStartDate(e.target.value)}
-                className="hidden"
-              />
+              <p className="text-xs text-[#c3c8c1]">Clique em outro ativo na tabela para trocar o gráfico.</p>
             </div>
             <div className="text-right">
               <div className="text-[10px] uppercase tracking-widest text-[#c3c8c1]">Variação Diária</div>
               <div className={`text-base font-bold tabular-nums ${selectedAsset.change >= 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
                 {selectedAsset.change >= 0 ? '+' : ''}{selectedAsset.change.toFixed(2)} ({selectedAsset.changePercent >= 0 ? '+' : ''}{selectedAsset.changePercent.toFixed(2)}%)
               </div>
-              <button
-                onClick={() => {
-                  if (chartStartInputRef.current && "showPicker" in chartStartInputRef.current) {
-                    (chartStartInputRef.current as any).showPicker();
-                  } else {
-                    chartStartInputRef.current?.click();
-                  }
-                }}
-                className="mt-2 px-3 py-1 text-xs rounded bg-[#0d0f0d] border border-[#434843]/30 text-[#e2e3df] hover:border-[#a1d494]/60"
-              >
-                Data inicial: {chartStartDate ? formatIsoDate(chartStartDate) : 'Selecionar'}
-              </button>
+              <label className="mt-2 flex items-center justify-end gap-2 text-xs text-[#c3c8c1]">
+                Desde
+                <input
+                  type="date"
+                  value={chartStartDate}
+                  onChange={(e) => setChartStartDate(e.target.value)}
+                  className="px-2 py-1 rounded bg-[#0d0f0d] border border-[#434843]/30 text-[#e2e3df]"
+                />
+              </label>
             </div>
           </div>
 
@@ -570,7 +547,7 @@ export default function MarketData({ session }: MarketDataProps) {
                     labelStyle={{ color: '#c3c8c1', fontSize: 12 }}
                     formatter={(value: number | null, name: string) => {
                       if (value == null) return ['-', name];
-                      const labelMap: Record<string, string> = { close: 'Fechamento', high: 'Maxima', low: 'Minima', volume: 'Volume' };
+                      const labelMap: Record<string, string> = { close: 'Fechamento', high: 'Máxima', low: 'Mínima', volume: 'Volume' };
                       return [name === 'volume' ? value.toLocaleString() : value.toFixed(2), labelMap[name] || name];
                     }}
                   />
@@ -592,7 +569,7 @@ export default function MarketData({ session }: MarketDataProps) {
           >
             <div className="p-6 border-b border-[#434843]/10 flex justify-between items-center bg-[#1a1c1a]">
               <div>
-                <h2 className="text-xl font-headline font-bold text-[#e2e3df]">Historico: {selectedAsset.name} ({selectedAsset.asset})</h2>
+                <h2 className="text-xl font-headline font-bold text-[#e2e3df]">Histórico: {selectedAsset.name} ({selectedAsset.asset})</h2>
                 <p className="text-xs text-[#c3c8c1]">Consulte dados históricos e exporte para análise.</p>
               </div>
               <button onClick={() => setShowHistoryModal(false)} className="p-2 hover:bg-[#333533] rounded-full text-[#c3c8c1]">
@@ -640,8 +617,8 @@ export default function MarketData({ session }: MarketDataProps) {
                   <tr>
                     <th className="px-6 py-3 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1]">Data</th>
                     <th className="px-4 py-3 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Abertura</th>
-                    <th className="px-4 py-3 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Maxima</th>
-                    <th className="px-4 py-3 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Minima</th>
+                    <th className="px-4 py-3 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Máxima</th>
+                    <th className="px-4 py-3 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Mínima</th>
                     <th className="px-4 py-3 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Fechamento</th>
                     <th className="px-6 py-3 font-headline text-[10px] uppercase tracking-widest text-[#c3c8c1] text-right">Volume</th>
                   </tr>
@@ -657,7 +634,7 @@ export default function MarketData({ session }: MarketDataProps) {
                   ) : historicalData.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-6 py-12 text-center text-[#c3c8c1]">
-                        Nenhum dado encontrado para este periodo.
+                        Nenhum dado encontrado para este período.
                       </td>
                     </tr>
                   ) : historicalData.map((h, idx) => (

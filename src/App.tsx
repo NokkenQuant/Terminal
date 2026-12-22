@@ -16,6 +16,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState<View>("dashboard");
   const [session, setSession] = useState<AuthSession | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [marketSearch, setMarketSearch] = useState("");
 
   useEffect(() => {
     ensureAuthSeedUsers();
@@ -50,6 +51,7 @@ export default function App() {
   };
 
   const goToView = (view: View) => {
+    setMarketSearch("");
     if (view === "analysis" && !isPremium) {
       setCurrentView("premium");
       return;
@@ -57,12 +59,17 @@ export default function App() {
     setCurrentView(view);
   };
 
+  const searchMarket = (query: string) => {
+    setMarketSearch(query);
+    setCurrentView("market-data");
+  };
+
   const renderView = () => {
     switch (currentView) {
       case "dashboard":
-        return <Dashboard session={session} />;
+        return <Dashboard session={session} onViewChange={goToView} />;
       case "market-data":
-        return <MarketData session={session} />;
+        return <React.Fragment key={marketSearch}><MarketData session={session} initialSearch={marketSearch} /></React.Fragment>;
       case "physical-market":
         return <PhysicalMarket />;
       case "premium":
@@ -72,7 +79,7 @@ export default function App() {
           <Analysis />
         ) : (
           <section className="bg-[#1e201e] rounded-2xl border border-[#434843]/10 p-8">
-            <h1 className="text-2xl font-headline font-extrabold text-[#e2e3df] mb-2">Analise de Ativos bloqueada</h1>
+            <h1 className="text-2xl font-headline font-extrabold text-[#e2e3df] mb-2">Análise de Ativos bloqueada</h1>
             <p className="text-sm text-[#c3c8c1] mb-4">
               Somente assinantes premium podem acessar esta aba. As demais abas continuam livres.
             </p>
@@ -89,7 +96,7 @@ export default function App() {
       case "portfolio":
         return <Profile session={session} />;
       default:
-        return <Dashboard session={session} />;
+        return <Dashboard session={session} onViewChange={goToView} />;
     }
   };
 
@@ -100,6 +107,7 @@ export default function App() {
       <TopNav
         currentView={currentView}
         onViewChange={goToView}
+        onSearch={searchMarket}
         session={session}
         onLogin={onLogin}
         onRegister={onRegister}
@@ -139,23 +147,23 @@ export default function App() {
         <button
           onClick={() => goToView("physical-market")}
           className={`min-w-12 min-h-12 flex flex-col items-center justify-center gap-1 rounded-lg ${currentView === "physical-market" ? "text-[#a1d494]" : "text-[#c3c8c1] opacity-70"}`}
-          aria-label="Abrir mercado fisico"
+          aria-label="Abrir mercado físico"
         >
           <Wheat size={18} />
-          <span className="text-[10px] font-bold">Fisico</span>
+          <span className="text-[10px] font-bold">Físico</span>
         </button>
         <button
           onClick={() => goToView("analysis")}
           className={`min-w-12 min-h-12 flex flex-col items-center justify-center gap-1 rounded-lg ${currentView === "analysis" ? "text-[#a1d494]" : "text-[#c3c8c1] opacity-70"}`}
-          aria-label="Abrir analises"
+          aria-label="Abrir análises"
         >
           <BrainCircuit size={18} />
-          <span className="text-[10px] font-bold">Analise</span>
+          <span className="text-[10px] font-bold">Análise</span>
         </button>
         <button
           onClick={() => goToView("premium")}
           className={`min-w-12 min-h-12 flex flex-col items-center justify-center gap-1 rounded-lg ${currentView === "premium" ? "text-[#a1d494]" : "text-[#c3c8c1] opacity-70"}`}
-          aria-label="Abrir area premium"
+          aria-label="Abrir área premium"
         >
           <Crown size={18} />
           <span className="text-[10px] font-bold">Premium</span>

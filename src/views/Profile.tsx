@@ -70,7 +70,7 @@ export default function Profile({ session }: ProfileProps) {
     return (
       <section className="bg-[#1e201e] rounded-2xl border border-[#434843]/10 p-8">
         <h1 className="text-2xl font-headline font-extrabold text-[#e2e3df] mb-2">Perfil do usuario</h1>
-        <p className="text-sm text-[#c3c8c1]">Entre na conta para visualizar dados pessoais, watchlist e pagamento.</p>
+        <p className="text-sm text-[#c3c8c1]">Entre na conta para visualizar dados pessoais, favoritos e plano.</p>
       </section>
     );
   }

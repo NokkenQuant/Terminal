@@ -10,6 +10,7 @@ import io
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -44,6 +45,19 @@ PRODUCTS = {
     11240: ("Mandioca para farinha", "MANDIOCA", "kg", 1),
     11953: ("Cacau cultivado", "OUTROS", "arroba 15 kg", 15),
 }
+
+
+def download(url, attempts=3, timeout=30, wait=10):
+    request = urllib.request.Request(url, headers={"User-Agent": "duagro-conab-loader"})
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read()
+        except OSError as error:  # inclui URLError e TimeoutError
+            print(f"[CONAB] tentativa {attempt}/{attempts} falhou: {error}", flush=True)
+            if attempt == attempts:
+                raise RuntimeError(f"Nao foi possivel baixar o arquivo da CONAB: {error}. Nada foi enviado.")
+            time.sleep(wait)
 
 
 def parse_date(text):
@@ -137,9 +151,7 @@ def main():
         with open(args.file, "rb") as file:
             content = file.read()
     else:
-        request = urllib.request.Request(SOURCE_URL, headers={"User-Agent": "duagro-conab-loader"})
-        with urllib.request.urlopen(request, timeout=120) as response:
-            content = response.read()
+        content = download(SOURCE_URL)
 
     rows, warnings = parse_prices(content)
     for warning in warnings:
@@ -162,5 +174,5 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(encoding="utf-8")
     try:
         main()
-    except (RuntimeError, urllib.error.URLError) as error:
+    except (RuntimeError, OSError) as error:
         sys.exit(f"ERRO: {error}")

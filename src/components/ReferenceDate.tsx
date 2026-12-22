@@ -8,7 +8,7 @@ export default function ReferenceDate({ date, maxAgeDays = 5 }: ReferenceDatePro
   const age = daysSince(date);
   const stale = age !== null && age > maxAgeDays;
   return (
-    <span className={`text-[11px] tabular-nums ${stale ? "text-[#e9c349] font-bold" : "text-[#9ea39d]"}`}>
+    <span className={`text-[11px] tabular-nums whitespace-nowrap ${stale ? "text-[#e9c349] font-bold" : "text-[#9ea39d]"}`}>
       Ref. {formatIsoDate(date)}
       {stale ? ` · atrasado ${age} dias` : ""}
     </span>

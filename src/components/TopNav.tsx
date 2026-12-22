@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search, Bell, TrendingUp, User, LogOut } from "lucide-react";
+import { Search, User, LogOut } from "lucide-react";
 import { View } from "../types";
 import { AuthSession, RegisterInput } from "../auth";
 import { BR_STATES, BR_STATES_CITIES } from "../data/brLocations";
@@ -7,13 +7,15 @@ import { BR_STATES, BR_STATES_CITIES } from "../data/brLocations";
 interface TopNavProps {
   currentView: View;
   onViewChange: (view: View) => void;
+  onSearch: (query: string) => void;
   session: AuthSession | null;
   onLogin: (username: string, password: string) => Promise<void>;
   onRegister: (input: RegisterInput) => Promise<void>;
   onLogout: () => void;
 }
 
-export default function TopNav({ currentView, onViewChange, session, onLogin, onRegister, onLogout }: TopNavProps) {
+export default function TopNav({ currentView, onViewChange, onSearch, session, onLogin, onRegister, onLogout }: TopNavProps) {
+  const [query, setQuery] = useState("");
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
@@ -51,8 +53,8 @@ export default function TopNav({ currentView, onViewChange, session, onLogin, on
         await onLogin(username, password);
         setShowAuthModal(false);
       } else {
-        if (!emailRegex.test(email.trim())) throw new Error("Email invalido.");
-        if (!phoneRegex.test(phone.trim())) throw new Error("Telefone invalido. Use formato (DD) 99999-9999.");
+        if (!emailRegex.test(email.trim())) throw new Error("E-mail inválido.");
+        if (!phoneRegex.test(phone.trim())) throw new Error("Telefone inválido. Use o formato (DD) 99999-9999.");
         if (!sex) throw new Error("Selecione o sexo.");
         if (!state || !city) throw new Error("Selecione estado e cidade.");
         await onRegister({
@@ -74,7 +76,7 @@ export default function TopNav({ currentView, onViewChange, session, onLogin, on
       }
       setShowAuthModal(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha na autenticacao.");
+      setError(err instanceof Error ? err.message : "Falha na autenticação.");
     } finally {
       setLoading(false);
     }
@@ -107,24 +109,41 @@ export default function TopNav({ currentView, onViewChange, session, onLogin, on
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="relative group hidden sm:block">
-            <div className="flex items-center bg-[#0d0f0d] px-3 py-1.5 rounded-lg border border-[#434843]/20 group-focus-within:border-[#a1d494] transition-all">
-              <Search size={14} className="text-[#c3c8c1] mr-2" />
-              <input type="text" className="bg-transparent border-none focus:ring-0 text-xs w-56 lg:w-64 text-[#e2e3df]" placeholder="Pesquisar..." />
-            </div>
-          </div>
+          <form
+            role="search"
+            className="hidden sm:flex items-center bg-[#0d0f0d] px-3 py-1.5 rounded-lg border border-[#434843]/20 focus-within:border-[#a1d494] transition-all"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (query.trim()) onSearch(query.trim());
+              setQuery("");
+            }}
+          >
+            <Search size={14} className="text-[#c3c8c1] mr-2" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Buscar ativo"
+              className="bg-transparent border-none focus:ring-0 focus:outline-none text-xs w-56 lg:w-64 text-[#e2e3df]"
+              placeholder="Buscar ativo e teclar Enter"
+            />
+          </form>
           <div className="flex items-center gap-3">
-            <button className="text-[#c3c8c1] hover:text-[#a1d494] transition-colors" title="Alertas"><Bell size={18} /></button>
-            <button className="text-[#c3c8c1] hover:text-[#a1d494] transition-colors" title="Resumo"><TrendingUp size={18} /></button>
             {session ? (
               <div className="flex items-center gap-2">
-                <span className="text-[11px] px-2 py-1 rounded bg-[#1e201e] border border-[#434843]/25 text-[#e2e3df]">
-                  {session.username} ({session.plan.toUpperCase()})
-                </span>
+                <button
+                  onClick={() => onViewChange("portfolio")}
+                  title="Abrir perfil"
+                  className="text-[11px] px-2 py-1 rounded bg-[#1e201e] border border-[#434843]/25 text-[#e2e3df] hover:border-[#a1d494]/60"
+                >
+                  {session.username} ({session.plan === "premium" ? "Premium" : "Gratuito"})
+                </button>
                 <button onClick={onLogout} className="text-[#c3c8c1] hover:text-[#ffb4ab]" title="Sair"><LogOut size={18} /></button>
               </div>
             ) : (
-              <button className="text-[#a1d494]" title="Entrar ou criar conta" onClick={() => setShowAuthModal(true)}><User size={20} /></button>
+              <button className="flex items-center gap-2 text-xs font-bold text-[#a1d494]" title="Entrar ou criar conta" onClick={() => setShowAuthModal(true)}>
+                <User size={18} /> Entrar
+              </button>
             )}
           </div>
         </div>
@@ -137,12 +156,12 @@ export default function TopNav({ currentView, onViewChange, session, onLogin, on
               <img src="/brand/duagro_logo_principal.svg" alt="AGRI-TERMINAL" className="h-16 w-auto max-w-full" />
               <div className="hidden sm:block text-right">
                 <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#a1d494]">Acesso ao terminal</p>
-                <p className="text-xs text-[#c3c8c1]">Conta free ou premium, com a mesma linguagem visual do produto.</p>
+                <p className="text-xs text-[#c3c8c1]">Salve favoritos e cadastre alertas de preço.</p>
               </div>
             </div>
-            <h2 className="text-xl font-headline font-bold text-[#e2e3df] mb-1">{mode === "login" ? "Entrar na conta" : "Criar conta free"}</h2>
+            <h2 className="text-xl font-headline font-bold text-[#e2e3df] mb-1">{mode === "login" ? "Entrar na conta" : "Criar conta gratuita"}</h2>
             <div className="space-y-3">
-              <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={mode === "login" ? "Email" : "Usuario"} className="w-full rounded-lg bg-[#0d0f0d] border border-[#434843]/20 px-3 py-2 text-sm text-[#e2e3df]" />
+              <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={mode === "login" ? "Email" : "Usuário"} className="w-full rounded-lg bg-[#0d0f0d] border border-[#434843]/20 px-3 py-2 text-sm text-[#e2e3df]" />
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Senha" className="w-full rounded-lg bg-[#0d0f0d] border border-[#434843]/20 px-3 py-2 text-sm text-[#e2e3df]" />
               {mode === "register" && (
                 <>
@@ -176,7 +195,7 @@ export default function TopNav({ currentView, onViewChange, session, onLogin, on
                         <option key={cityOption} value={cityOption}>{cityOption}</option>
                       ))}
                     </select>
-                    <input type="text" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Pais" className="w-full rounded-lg bg-[#0d0f0d] border border-[#434843]/20 px-3 py-2 text-sm text-[#e2e3df]" />
+                    <input type="text" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="País" className="w-full rounded-lg bg-[#0d0f0d] border border-[#434843]/20 px-3 py-2 text-sm text-[#e2e3df]" />
                   </div>
                 </>
               )}
@@ -185,12 +204,12 @@ export default function TopNav({ currentView, onViewChange, session, onLogin, on
             </div>
             <div className="mt-4 flex gap-2">
               <button onClick={submit} disabled={loading} className="flex-1 rounded-lg bg-[#a1d494] px-3 py-2 text-xs font-bold text-[#0a3909] disabled:opacity-70">
-                {loading ? "Processando..." : mode === "login" ? "Entrar" : "Criar conta free"}
+                {loading ? "Processando..." : mode === "login" ? "Entrar" : "Criar conta gratuita"}
               </button>
               <button onClick={() => setShowAuthModal(false)} className="rounded-lg border border-[#434843]/30 px-3 py-2 text-xs font-bold text-[#e2e3df]">Fechar</button>
             </div>
             <button onClick={() => setMode((current) => (current === "login" ? "register" : "login"))} className="mt-3 text-xs text-[#c3c8c1] hover:text-[#a1d494]">
-              {mode === "login" ? "Nao tem conta? Criar free" : "Ja tem conta? Entrar"}
+              {mode === "login" ? "Não tem conta? Criar conta gratuita" : "Já tem conta? Entrar"}
             </button>
           </div>
         </div>

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion } from 'motion/react';
 import { ArrowUpRight, ArrowDownRight, RefreshCw } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import ReferenceDate from '../components/ReferenceDate';
 import { formatIsoDate } from '../dates';
+import { contractUnit, withContractNames } from '../data/contractUnits';
+import { View } from '../types';
 import { AuthSession, getWatchlistAssetsAsync } from '../auth';
 
 interface MarketDataItem {
@@ -31,18 +32,23 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
+// Exibidos enquanto o usuario nao tem favoritos.
+const FEATURED_ASSETS = ['SOJA_EUA', 'MILHO_EUA', 'MILHO_BRASIL', 'BOI_GORDO_BRASIL', 'CAFE_EUA', 'ACUCAR'];
+
 type DashboardProps = {
   session: AuthSession | null;
+  onViewChange: (view: View) => void;
 };
 
-export default function Dashboard({ session }: DashboardProps) {
+export default function Dashboard({ session, onViewChange }: DashboardProps) {
   const [selectedSymbol, setSelectedSymbol] = useState('');
   const [marketData, setMarketData] = useState<MarketDataItem[]>([]);
   const [historicalData, setHistoricalData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [timeRange, setTimeRange] = useState('30d');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [watchlist, setWatchlist] = useState<string[]>([]);
+  const [watchlist, setWatchlist] = useState<string[] | null>(null);
+  const [marketError, setMarketError] = useState(false);
 
   const fetchHistory = async (symbol: string, range: string) => {
     setLoading(true);
@@ -74,15 +80,12 @@ export default function Dashboard({ session }: DashboardProps) {
       try {
         const response = await fetch('/api/market-data');
         const data = await response.json();
-        if (Array.isArray(data)) {
-          setMarketData(data);
-          setLastUpdated(new Date());
-          if (data.length > 0) {
-            setSelectedSymbol((current) => current || data[0].ticker);
-          }
-        }
+        if (!Array.isArray(data) || data.length === 0) throw new Error('Resposta sem cotacoes.');
+        setMarketData(withContractNames(data));
+        setLastUpdated(new Date());
       } catch (error) {
         console.error("Error fetching market data:", error);
+        setMarketError(true);
       }
     };
     fetchMarketData();
@@ -104,62 +107,57 @@ export default function Dashboard({ session }: DashboardProps) {
     load();
   }, [session]);
 
-  const watchlistMarketData = useMemo(
-    () => marketData.filter((item) => watchlist.includes(item.asset)),
+  const favorites = useMemo(
+    () => marketData.filter((item) => watchlist?.includes(item.asset)),
     [marketData, watchlist]
   );
-
-  useEffect(() => {
-    if (watchlistMarketData.length === 0) {
-      setSelectedSymbol('');
-      return;
-    }
-    if (!watchlistMarketData.some((item) => item.ticker === selectedSymbol)) {
-      setSelectedSymbol(watchlistMarketData[0].ticker);
-    }
-  }, [watchlistMarketData, selectedSymbol]);
-
-  const selectedAssetInfo = useMemo(
-    () => watchlistMarketData.find((c) => c.ticker === selectedSymbol) || watchlistMarketData[0],
-    [watchlistMarketData, selectedSymbol]
+  const featured = useMemo(
+    () => FEATURED_ASSETS.flatMap((asset) => marketData.find((item) => item.asset === asset) ?? []),
+    [marketData]
   );
+  const hasFavorites = favorites.length > 0;
+  const visibleAssets = hasFavorites ? favorites : featured;
+  const ready = marketData.length > 0 && watchlist !== null;
+  const selectedAssetInfo = visibleAssets.find((item) => item.ticker === selectedSymbol) || visibleAssets[0];
 
   // O historico e indexado pelo codigo do ativo, nao pelo ticker da bolsa.
-  const selectedAssetCode = selectedAssetInfo?.asset;
+  const selectedAssetCode = ready ? selectedAssetInfo?.asset : undefined;
   useEffect(() => {
     if (!selectedAssetCode) return;
     fetchHistory(selectedAssetCode, timeRange);
   }, [selectedAssetCode, timeRange]);
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="space-y-6"
-    >
-      {watchlistMarketData.length === 0 ? (
-        <section className="bg-[#1e201e] rounded-2xl border border-[#434843]/10 p-10 text-center">
-          <h1 className="text-2xl font-headline font-extrabold text-[#e2e3df] mb-2">Painel vazio</h1>
+    <div className="space-y-6">
+      <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+        <div>
+          <h1 className="text-3xl font-headline font-extrabold text-[#e2e3df] tracking-tight mb-2">
+            {hasFavorites ? 'Seus favoritos' : 'Principais mercados'}
+          </h1>
           <p className="text-sm text-[#c3c8c1]">
-            Favorite ativos na aba Dados de Mercado para montar seu portfolio de acompanhamento.
+            {hasFavorites
+              ? 'Cotações dos ativos que você acompanha.'
+              : session
+                ? 'Marque ativos com a estrela em Dados de Mercado para montar o seu painel.'
+                : 'Entre na sua conta e marque favoritos para montar o seu painel.'}
           </p>
-        </section>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => onViewChange('market-data')} className="bg-[#a1d494] text-[#0a3909] px-4 py-2 rounded-lg text-xs font-bold">
+            Ver todos os ativos
+          </button>
+          <button onClick={() => onViewChange('physical-market')} className="bg-[#333533] hover:bg-[#383a37] text-[#e2e3df] px-4 py-2 rounded-lg text-xs font-bold">
+            Preços por estado
+          </button>
+        </div>
+      </header>
+
+      {!ready || visibleAssets.length === 0 ? (
+        <p role="status" className="bg-[#1e201e] rounded-2xl p-10 text-center text-sm text-[#c3c8c1]">
+          {marketError ? 'Não foi possível carregar as cotações. Tente novamente em alguns minutos.' : 'Carregando cotações...'}
+        </p>
       ) : (
       <>
-      {/* Linha de Ticker */}
-      <div className="flex items-center gap-4 overflow-x-auto pb-2 whitespace-nowrap scrollbar-hide">
-        {watchlistMarketData.map((c) => (
-          <div key={c.ticker} className="bg-[#1e201e] px-3 py-1.5 rounded flex items-center gap-3 border-l-2 border-[#a1d494]">
-            <span className="text-[10px] font-bold text-[#c3c8c1]">{c.ticker}</span>
-            <span className="tabular-nums font-semibold text-sm text-[#e2e3df]">{c.price.toLocaleString('pt-BR')}</span>
-            <span className={`text-[10px] flex items-center ${c.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
-              {c.change > 0 ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
-              {Math.abs(c.changePercent)}%
-            </span>
-          </div>
-        ))}
-      </div>
-
       {/* Grade do Dashboard */}
       <div className="grid grid-cols-12 gap-6">
         {/* Coluna Central: Dados e Gráficos */}
@@ -167,9 +165,8 @@ export default function Dashboard({ session }: DashboardProps) {
           {/* Tabela de Commodities de Alta Densidade */}
           <section className="bg-[#1e201e] rounded-xl overflow-hidden border border-[#434843]/10">
             <div className="px-4 py-3 flex justify-between items-center bg-[#292a28]">
-              <h3 className="font-headline font-bold text-sm tracking-wide text-[#e2e3df]">MONITOR DE GRÃOS E OLEAGINOSAS</h3>
+              <h3 className="font-headline font-bold text-sm tracking-wide text-[#e2e3df]">Cotações</h3>
               <div className="flex gap-2">
-                <span className="bg-[#043405] text-[#a1d494] text-[10px] font-bold px-2 py-0.5 rounded">API</span>
                 <span className="text-[10px] text-[#c3c8c1] opacity-60">
                   {lastUpdated ? `Consultado às ${lastUpdated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'Aguardando dados'}
                 </span>
@@ -181,32 +178,36 @@ export default function Dashboard({ session }: DashboardProps) {
                   <tr>
                     <th className="px-4 py-2">Instrumento</th>
                     <th className="px-4 py-2">Último Preço</th>
-                    <th className="px-4 py-2">Variação</th>
+                    <th className="px-4 py-2 hidden md:table-cell">Variação</th>
                     <th className="px-4 py-2">% Var</th>
-                    <th className="px-4 py-2">Referência</th>
+                    <th className="px-4 py-2 hidden md:table-cell">Referência</th>
                   </tr>
                 </thead>
                 <tbody className="text-sm tabular-nums divide-y divide-[#434843]/10 text-[#e2e3df]">
-                  {watchlistMarketData.map((c) => (
+                  {visibleAssets.map((c) => (
                     <tr 
                       key={c.ticker} 
                       onClick={() => setSelectedSymbol(c.ticker)}
-                      className={`hover:bg-[#333533] transition-colors group cursor-pointer ${selectedSymbol === c.ticker ? 'bg-[#333533]' : ''}`}
+                      className={`hover:bg-[#333533] transition-colors group cursor-pointer ${selectedAssetInfo?.ticker === c.ticker ? 'bg-[#333533]' : ''}`}
                     >
                       <td className="px-4 py-3 font-semibold">
                         <div className="flex items-center gap-2">
-                          {selectedSymbol === c.ticker && <div className="w-1.5 h-1.5 rounded-full bg-[#a1d494] animate-pulse"></div>}
-                          {c.name}
+                          {selectedAssetInfo?.ticker === c.ticker && <div className="w-1.5 h-1.5 rounded-full bg-[#a1d494] animate-pulse"></div>}
+                          <button className="text-left hover:text-[#a1d494]" onClick={() => setSelectedSymbol(c.ticker)}>{c.name}</button>
                         </div>
                       </td>
-                      <td className="px-4 py-3">{c.price.toLocaleString('pt-BR')}</td>
-                      <td className={`px-4 py-3 ${c.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
-                        {c.change > 0 ? '+' : ''}{c.change}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {c.price.toLocaleString('pt-BR')}
+                        <span className="block text-[11px] text-[#9ea39d]">{contractUnit(c.asset)}</span>
+                        <span className="block md:hidden"><ReferenceDate date={c.trade_date} /></span>
+                      </td>
+                      <td className={`px-4 py-3 hidden md:table-cell ${c.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
+                        {c.change > 0 ? '+' : ''}{c.change.toLocaleString('pt-BR')}
                       </td>
                       <td className={`px-4 py-3 ${c.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
-                        {c.change > 0 ? '+' : ''}{c.changePercent}%
+                        {c.change > 0 ? '+' : ''}{c.changePercent.toLocaleString('pt-BR')}%
                       </td>
-                      <td className="px-4 py-3"><ReferenceDate date={c.trade_date} /></td>
+                      <td className="px-4 py-3 hidden md:table-cell"><ReferenceDate date={c.trade_date} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -214,20 +215,20 @@ export default function Dashboard({ session }: DashboardProps) {
             </div>
           </section>
 
-          {/* Grade de Grficos Macro */}
+          {/* Grade de Gráficos Macro */}
           <section className="bg-[#1e201e] rounded-xl p-6 border border-[#434843]/10">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <h4 className="text-[10px] text-[#c3c8c1] font-bold uppercase tracking-widest">Histórico de Preços / {selectedAssetInfo?.name || '-'}</h4>
-                  <span className="bg-[#a1d494]/10 text-[#a1d494] text-[9px] font-bold px-1.5 py-0.5 rounded">INTERATIVO</span>
                 </div>
                 <div className="flex items-baseline gap-3">
                   <span className="text-3xl font-headline font-extrabold text-[#e2e3df]">
                     {historicalData.length > 0 ? historicalData[historicalData.length - 1].price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}
                   </span>
+                  <span className="text-xs text-[#c3c8c1]">{contractUnit(selectedAssetInfo?.asset || '')}</span>
                   <span className={`text-sm font-bold ${selectedAssetInfo?.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
-                    {selectedAssetInfo?.change > 0 ? '+' : ''}{selectedAssetInfo?.changePercent ?? 0}%
+                    {selectedAssetInfo?.change > 0 ? '+' : ''}{(selectedAssetInfo?.changePercent ?? 0).toLocaleString('pt-BR')}%
                   </span>
                 </div>
               </div>
@@ -277,7 +278,7 @@ export default function Dashboard({ session }: DashboardProps) {
                     tick={{ fill: '#c3c8c1', fontSize: 10 }}
                     axisLine={false}
                     tickLine={false}
-                    tickFormatter={(val) => val.toLocaleString()}
+                    tickFormatter={(val) => val.toLocaleString('pt-BR')}
                   />
                   <Tooltip content={<CustomTooltip />} />
                   <Area 
@@ -307,6 +308,6 @@ export default function Dashboard({ session }: DashboardProps) {
 
       </>
       )}
-    </motion.div>
+    </div>
   );
 }
