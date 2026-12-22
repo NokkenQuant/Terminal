@@ -351,7 +351,7 @@ async function startServer() {
   // Shared user handlers: the same service functions back Express and Vercel.
   app.get("/api/watchlist", async (req, res) => send(res, await listWatchlist(req.headers.authorization)));
   app.post("/api/watchlist", async (req, res) => send(res, await addWatchlist(req.headers.authorization, req.body)));
-  app.delete("/api/watchlist/:asset", async (req, res) => send(res, await removeWatchlist(req.headers.authorization, req.params.asset)));
+  app.delete("/api/watchlist", async (req, res) => send(res, await removeWatchlist(req.headers.authorization, req.query.asset as string)));
   app.get("/api/price-alerts", async (req, res) => send(res, await listPriceAlerts(req.headers.authorization)));
   app.post("/api/price-alerts", async (req, res) => send(res, await addPriceAlert(req.headers.authorization, req.body)));
   app.post("/api/payments/mercadopago/checkout", async (req, res) => send(res, await createMercadoPagoCheckout(req.headers.authorization)));

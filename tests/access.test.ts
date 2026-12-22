@@ -5,6 +5,7 @@ import analysis from "../api/analysis";
 import assetAnalysis from "../api/analysis/[symbol]";
 import login from "../api/auth/login";
 import register from "../api/auth/register";
+import watchlist from "../api/watchlist/index";
 import { isPremiumActive } from "../lib/user-api";
 import { daysSince, formatIsoDate } from "../src/dates";
 
@@ -73,6 +74,19 @@ assert.deepEqual([profile.id, profile.age, profile.sex, profile.city], ["u2", 42
 writes = []; signup = { id: "ficticio", identities: [] };
 assert.equal((await call(register, { method: "POST", body: form })).status, 200);
 assert.deepEqual(writes, [], "e-mail ja existente nao grava perfil");
+
+// Favoritos: a remocao usa a mesma funcao da listagem e afeta so o ativo do proprio usuario
+const mockFetch = globalThis.fetch;
+let deleted = "";
+globalThis.fetch = (async (input: string, init: any = {}) => {
+  if (init.method === "DELETE") deleted = String(input);
+  return mockFetch(input, init);
+}) as any;
+assert.equal((await call(watchlist, { method: "DELETE", query: { asset: "SOJA_EUA" } })).status, 401);
+assert.equal(deleted, "");
+assert.equal((await call(watchlist, { ...signedIn, method: "DELETE", query: { asset: "SOJA_EUA" } })).status, 200);
+assert.ok(deleted.includes("user_id=eq.u1") && deleted.includes("asset_code=eq.SOJA_EUA"), deleted);
+globalThis.fetch = mockFetch;
 
 // Datas
 assert.equal(formatIsoDate("2026-12-21"), "21/12/2026");

@@ -190,7 +190,7 @@ export async function addWatchlistAssetAsync(asset: string): Promise<void> {
 }
 
 export async function removeWatchlistAssetAsync(asset: string): Promise<void> {
-  const resp = await authFetch(`/api/watchlist/${encodeURIComponent(asset)}`, {
+  const resp = await authFetch(`/api/watchlist?asset=${encodeURIComponent(asset)}`, {
     method: "DELETE",
   });
   if (!resp.ok) throw new Error("Falha ao remover watchlist.");
