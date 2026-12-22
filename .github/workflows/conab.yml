@@ -1,0 +1,21 @@
+name: Atualizar precos CONAB
+
+on:
+  schedule:
+    - cron: "0 15 * * 0,1,3,5" # 12h de Brasilia: domingo, segunda, quarta e sexta
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  carregar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_conab.py
+      - run: python3 scripts/conab_to_supabase.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

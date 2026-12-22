@@ -8,7 +8,9 @@ import assetAnalysisHandler from "./api/analysis/[symbol]";
 import loginHandler from "./api/auth/login";
 import profileHandler from "./api/auth/profile";
 import registerHandler from "./api/auth/register";
-import { getHistorical, getMarketData, getPhysicalMarketData, getPhysicalMarketHistory } from "./lib/supabase-data";
+import { getHistorical, getMarketData } from "./lib/supabase-data";
+import physicalMarketHandler from "./api/physical-market";
+import physicalHistoryHandler from "./api/physical-market/history";
 import { addPriceAlert, addWatchlist, createMercadoPagoCheckout, listPriceAlerts, listWatchlist, removeWatchlist, send } from "./lib/user-api";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -378,32 +380,8 @@ async function startServer() {
     }
   });
 
-  app.get("/api/physical-market", async (_req, res) => {
-    try {
-      const data = await getPhysicalMarketData();
-      res.json(data);
-    } catch (error) {
-      console.error("Physical market data error:", error);
-      res.status(500).json({ error: "Failed to fetch physical market data from Supabase" });
-    }
-  });
-
-  app.get("/api/physical-market/history", async (req, res) => {
-    try {
-      const commodity = String(req.query.commodity || "");
-      const variable = String(req.query.variable || "");
-      const startDate = req.query.startDate ? String(req.query.startDate) : undefined;
-      if (!commodity || !variable) {
-        res.status(400).json({ error: "commodity and variable are required" });
-        return;
-      }
-      const data = await getPhysicalMarketHistory(commodity, variable, startDate);
-      res.json(data);
-    } catch (error) {
-      console.error("Physical market history error:", error);
-      res.status(500).json({ error: "Failed to fetch physical market history from Supabase" });
-    }
-  });
+  app.get("/api/physical-market", physicalMarketHandler);
+  app.get("/api/physical-market/history", physicalHistoryHandler);
 
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({

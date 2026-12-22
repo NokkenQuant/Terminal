@@ -6,6 +6,7 @@ import assetAnalysis from "../api/analysis/[symbol]";
 import login from "../api/auth/login";
 import register from "../api/auth/register";
 import watchlist from "../api/watchlist/index";
+import physicalHistory from "../api/physical-market/history";
 import { isPremiumActive } from "../lib/user-api";
 import { daysSince, formatIsoDate } from "../src/dates";
 
@@ -87,6 +88,12 @@ assert.equal(deleted, "");
 assert.equal((await call(watchlist, { ...signedIn, method: "DELETE", query: { asset: "SOJA_EUA" } })).status, 200);
 assert.ok(deleted.includes("user_id=eq.u1") && deleted.includes("asset_code=eq.SOJA_EUA"), deleted);
 globalThis.fetch = mockFetch;
+
+// Historico da CONAB: parametros invalidos nao chegam ao banco
+assert.equal((await call(physicalHistory, { query: { productId: "4744", uf: "mt" } })).status, 200);
+for (const query of [{}, { productId: "x", uf: "MT" }, { productId: "4744", uf: "MT&select=*" }]) {
+  assert.equal((await call(physicalHistory, { query })).status, 400);
+}
 
 // Datas
 assert.equal(formatIsoDate("2026-12-21"), "21/12/2026");

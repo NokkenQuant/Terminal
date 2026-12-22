@@ -52,66 +52,19 @@ type DimAssetRow = {
   source_series_id?: string | null;
 };
 
-type PhysicalPriceRow = {
-  snapshot_date: string;
-  commodity: string;
-  variable: string;
-  unit?: string | null;
-  currency?: string | null;
-  price?: number | null;
-  series_position: number;
-  source?: string | null;
+type PhysicalPrice = {
+  product_id: number;
+  uf: string;
+  week_start: string;
+  week_end: string;
+  product: string;
+  macro_group: string;
+  price_kg: number;
+  sale_unit: string;
+  sale_unit_kg: number;
 };
 
-type PhysicalLatestRow = {
-  data: string;
-  snapshot_date: string;
-  commodity: string;
-  variable: string;
-  unit?: string | null;
-  currency?: string | null;
-  price?: number | null;
-  source?: string | null;
-  asset_id?: number | null;
-  asset_code?: string | null;
-  asset_name?: string | null;
-  macro_group?: string | null;
-  family?: string | null;
-  variant?: string | null;
-  region?: string | null;
-  match_status?: string | null;
-  matched_by?: string | null;
-};
-
-type PhysicalPanelRow = {
-  data: string;
-  commodity: string;
-  variable: string;
-  unit?: string | null;
-  currency?: string | null;
-  value?: number | null;
-  source?: string | null;
-  asset_id?: number | null;
-  asset_code?: string | null;
-  asset_name?: string | null;
-  macro_group?: string | null;
-  family?: string | null;
-  variant?: string | null;
-  region?: string | null;
-  match_status?: string | null;
-  matched_by?: string | null;
-};
-
-type PhysicalSeriesPoint = {
-  date: string;
-  price: number | null;
-  snapshot_date: string;
-  commodity: string;
-  variable: string;
-  unit: string | null;
-  currency: string | null;
-  series_position: number;
-};
+type PhysicalPoint = Pick<PhysicalPrice, "week_end" | "price_kg">;
 
 const SYMBOL_TO_ASSET: Record<string, string> = {
   "ZS=F": "SOJA_EUA",
@@ -146,8 +99,6 @@ function env() {
     supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
     pricesTable: process.env.SUPABASE_PRICES_TABLE || "agro_prices",
     metricsTable: process.env.SUPABASE_METRICS_TABLE || "agro_metrics_analysis",
-    physicalTable: process.env.SUPABASE_PHYSICAL_TABLE || "agro_physical_prices",
-    physicalPanelTable: process.env.SUPABASE_PHYSICAL_PANEL_TABLE || "painel_fisico",
   };
 }
 
@@ -160,11 +111,9 @@ function headers() {
   };
 }
 
-const physicalCache = {
-  latest: { at: 0, data: [] as PhysicalLatestRow[] },
-  history: new Map<string, { at: number; data: PhysicalSeriesPoint[] }>(),
-};
 const PHYSICAL_CACHE_TTL_MS = 5 * 60 * 1000;
+const PHYSICAL_MAX_AGE_DAYS = 90;
+let physicalCache = { at: 0, data: [] as PhysicalPrice[] };
 
 function ensureEnv() {
   const { supabaseUrl, supabaseKey } = env();
@@ -600,92 +549,25 @@ export async function getAnalysisByMacroGroup(macroGroup = "SOJA", selectedDate?
   };
 }
 
+/** Ultimo preco semanal ao produtor (CONAB) por produto e UF. Series paradas ha mais de 90 dias ficam fora. */
 export async function getPhysicalMarketData() {
-  const now = Date.now();
-  if (now - physicalCache.latest.at < PHYSICAL_CACHE_TTL_MS && physicalCache.latest.data.length > 0) {
-    return physicalCache.latest.data;
-  }
+  if (physicalCache.data.length > 0 && Date.now() - physicalCache.at < PHYSICAL_CACHE_TTL_MS) return physicalCache.data;
 
-  const { physicalPanelTable } = env();
-
-  const enrichedParams = new URLSearchParams({
-    select: "data,commodity,variable,unit,currency,value,source,asset_id,asset_code,asset_name,macro_group,family,variant,region,match_status,matched_by",
-    order: "commodity.asc,variable.asc",
-    limit: "1500",
-  });
-  const legacyParams = new URLSearchParams({
-    select: "data,commodity,variable,unit,currency,value,source",
-    order: "commodity.asc,variable.asc",
-    limit: "1500",
-  });
-  let rows: PhysicalPanelRow[];
-  try {
-    rows = await fetchPaged<PhysicalPanelRow>(physicalPanelTable, enrichedParams, 1000);
-  } catch (error) {
-    console.warn("Physical panel enriched columns unavailable; falling back to legacy select.", error);
-    rows = await fetchPaged<PhysicalPanelRow>(physicalPanelTable, legacyParams, 1000);
-  }
-  const mapped = rows.map((row) => ({
-    data: row.data,
-    snapshot_date: row.data,
-    commodity: row.commodity,
-    variable: row.variable,
-    unit: row.unit || null,
-    currency: row.currency || null,
-    price: row.value == null ? null : toNum(row.value),
-    source: row.source || "CEPEA",
-    asset_id: row.asset_id ?? null,
-    asset_code: row.asset_code || null,
-    asset_name: row.asset_name || null,
-    macro_group: row.macro_group || "OUTROS",
-    family: row.family || "OUTROS",
-    variant: row.variant || "PADRAO",
-    region: row.region || null,
-    match_status: row.match_status || "unmatched",
-    matched_by: row.matched_by || "fallback_outros",
+  const cutoff = new Date(Date.now() - PHYSICAL_MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const data = await fetchPaged<PhysicalPrice>("vw_conab_physical_latest", new URLSearchParams({
+    select: "product_id,uf,week_start,week_end,product,macro_group,price_kg,sale_unit,sale_unit_kg",
+    week_end: `gte.${cutoff}`,
+    order: "product.asc,uf.asc",
   }));
-  physicalCache.latest = { at: now, data: mapped };
-  return mapped;
+  physicalCache = { at: Date.now(), data };
+  return data;
 }
 
-export async function getPhysicalMarketHistory(commodity: string, variable: string, startDate?: string) {
-  const now = Date.now();
-  const key = `${commodity}::${variable}`;
-  const cached = physicalCache.history.get(key);
-  if (cached && now - cached.at < PHYSICAL_CACHE_TTL_MS) {
-    if (!startDate) return cached.data;
-    return cached.data.filter((row) => row.date >= startDate);
-  }
-
-  const { physicalTable } = env();
-  const params = new URLSearchParams({
-    select: "snapshot_date,commodity,variable,unit,currency,price,series_position",
-    commodity: `eq.${commodity}`,
-    variable: `eq.${variable}`,
-    order: "snapshot_date.asc,series_position.asc",
-    limit: "3000",
-  });
-  const rows = await fetchPaged<PhysicalPriceRow>(physicalTable, params, 1000);
-
-  const bySnapshotDate = new Map<string, PhysicalSeriesPoint>();
-  for (const row of rows) {
-    const snapshotDate = (row.snapshot_date || "").slice(0, 10);
-    if (!snapshotDate) continue;
-    const pos = Number(row.series_position || 1);
-    bySnapshotDate.set(snapshotDate, {
-      date: snapshotDate,
-      price: row.price == null ? null : toNum(row.price),
-      snapshot_date: snapshotDate,
-      commodity: row.commodity,
-      variable: row.variable,
-      unit: row.unit || null,
-      currency: row.currency || null,
-      series_position: pos,
-    });
-  }
-
-  const series = Array.from(bySnapshotDate.values()).sort((a, b) => a.date.localeCompare(b.date));
-  physicalCache.history.set(key, { at: now, data: series });
-  if (!startDate) return series;
-  return series.filter((row) => row.date >= startDate);
+export async function getPhysicalMarketHistory(productId: number, uf: string) {
+  return fetchPaged<PhysicalPoint>("conab_physical_prices", new URLSearchParams({
+    select: "week_end,price_kg",
+    product_id: `eq.${productId}`,
+    uf: `eq.${uf}`,
+    order: "week_end.asc",
+  }));
 }

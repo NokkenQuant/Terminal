@@ -2,18 +2,15 @@ import { getPhysicalMarketHistory } from "../../lib/supabase-data.js";
 
 export default async function handler(req: any, res: any) {
   try {
-    const commodity = String(req.query.commodity || "");
-    const variable = String(req.query.variable || "");
-    const startDate = req.query.startDate ? String(req.query.startDate) : undefined;
-    if (!commodity || !variable) {
-      res.status(400).json({ error: "commodity and variable are required" });
+    const productId = Number(req.query.productId);
+    const uf = String(req.query.uf || "").toUpperCase();
+    if (!Number.isInteger(productId) || productId <= 0 || !/^[A-Z]{2}$/.test(uf)) {
+      res.status(400).json({ error: "productId e uf sao obrigatorios." });
       return;
     }
-    const data = await getPhysicalMarketHistory(commodity, variable, startDate);
-    res.status(200).json(data);
+    res.status(200).json(await getPhysicalMarketHistory(productId, uf));
   } catch (error) {
     console.error("Physical market history error:", error);
-    res.status(500).json({ error: "Failed to fetch physical market history from Supabase" });
+    res.status(500).json({ error: "Falha ao carregar o historico da CONAB." });
   }
 }
-

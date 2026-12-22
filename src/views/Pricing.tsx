@@ -5,7 +5,7 @@ const PLANS = [
   {
     name: "Gratuito",
     price: "R$ 0",
-    features: ["Preços e histórico de futuros agrícolas", "Mercado físico CEPEA", "Favoritos no painel", "Cadastro de alertas de preço (envio em desenvolvimento)"],
+    features: ["Preços e histórico de futuros agrícolas", "Mercado físico CONAB por estado", "Favoritos no painel", "Cadastro de alertas de preço (envio em desenvolvimento)"],
   },
   {
     name: "Premium",
