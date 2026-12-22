@@ -6,6 +6,8 @@ import { getCepeaDownloadLink } from '../data/cepeaLinks';
 import MacroGroupSelector from '../components/MacroGroupSelector';
 import { ALL_MACRO_GROUPS, normalizeMacroGroup } from '../data/macroGroups';
 import { useSharedMacroGroup } from '../hooks/useSharedMacroGroup';
+import ReferenceDate from '../components/ReferenceDate';
+import { daysSince, formatIsoDate } from '../dates';
 
 type PhysicalRow = {
   data: string;
@@ -44,13 +46,6 @@ const PHYSICAL_SUBVIEWS: Array<{ id: PhysicalSubview; label: string; description
   { id: 'internacional', label: 'Internacional', description: 'Estrutura pronta para integracao' },
   { id: 'clima', label: 'Clima', description: 'Estrutura pronta para integracao' },
 ];
-
-function formatIsoDatePtBr(isoDate: string): string {
-  if (!isoDate || !isoDate.includes('-')) return isoDate;
-  const [year, month, day] = isoDate.slice(0, 10).split('-');
-  if (!year || !month || !day) return isoDate;
-  return `${day}/${month}/${year}`;
-}
 
 export default function PhysicalMarket() {
   const [activeSubview, setActiveSubview] = useState<PhysicalSubview>('cepea');
@@ -166,7 +161,8 @@ export default function PhysicalMarket() {
     }
   }, [selectedCards, selectedSerie]);
 
-  const latestDate = rows[0]?.snapshot_date;
+  const latestDate = rows.reduce<string>((max, row) => (row.data > max ? row.data : max), '');
+  const panelAge = daysSince(latestDate);
   const chartData = history.map((p) => ({
     date: p.date,
     price: p.price,
@@ -210,7 +206,7 @@ export default function PhysicalMarket() {
             </h1>
             <p className="text-[#c3c8c1] text-sm">
               {activeSubview === 'cepea'
-                ? `Snapshot mais recente por commodity e variavel.${latestDate ? ` Data: ${new Date(latestDate).toLocaleDateString('pt-BR')}` : ''}`
+                ? `Ultimo valor por commodity e variavel.${latestDate ? ` Dado mais recente: ${formatIsoDate(latestDate)}` : ''}`
                 : 'Subview preparada para implementacao de dados.'}
             </p>
           </div>
@@ -255,6 +251,12 @@ export default function PhysicalMarket() {
           </>
         )}
       </section>
+
+      {activeSubview === 'cepea' && panelAge !== null && panelAge > 10 && (
+        <p role="status" className="rounded-lg border border-[#e9c349]/40 bg-[#1e201e] px-4 py-3 text-sm text-[#e9c349]">
+          Base CEPEA desatualizada: o dado mais recente é de {formatIsoDate(latestDate)}, há {panelAge} dias.
+        </p>
+      )}
 
       {activeSubview !== 'cepea' ? (
         <section className="bg-[#1e201e] rounded-2xl border border-[#434843]/10 p-8">
@@ -316,7 +318,7 @@ export default function PhysicalMarket() {
                           {row.currency || ''}
                         </div>
                         <div className="text-[11px] text-[#9ea39d]">
-                          Data referencia: {new Date(row.data).toLocaleDateString('pt-BR')}
+                          <ReferenceDate date={row.data} maxAgeDays={10} />
                         </div>
                         <div className="text-[11px] text-[#9ea39d]">{row.unit || '-'}</div>
                       </button>
@@ -377,13 +379,13 @@ export default function PhysicalMarket() {
                     tickLine={false}
                     axisLine={{ stroke: '#2a2d2a' }}
                     minTickGap={24}
-                    tickFormatter={(value) => formatIsoDatePtBr(String(value)).slice(0, 5)}
+                    tickFormatter={(value) => formatIsoDate(String(value)).slice(0, 5)}
                   />
                   <YAxis tick={{ fill: '#9da39d', fontSize: 11 }} tickLine={false} axisLine={{ stroke: '#2a2d2a' }} domain={['auto', 'auto']} width={70} />
                   <Tooltip
                     contentStyle={{ background: '#121412', border: '1px solid #2a2d2a', borderRadius: 8, color: '#e2e3df' }}
                     labelStyle={{ color: '#c3c8c1', fontSize: 12 }}
-                    labelFormatter={(value) => formatIsoDatePtBr(String(value))}
+                    labelFormatter={(value) => formatIsoDate(String(value))}
                   />
                   <Area type="monotone" dataKey="price" stroke="#4ec9b0" strokeWidth={2} fill="url(#physicalArea)" />
                 </AreaChart>

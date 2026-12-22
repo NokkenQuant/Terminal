@@ -10,15 +10,23 @@ import Analysis from "./views/Analysis";
 import Pricing from "./views/Pricing";
 import Profile from "./views/Profile";
 import { BarChart3, BrainCircuit, Crown, LayoutDashboard, Wheat } from "lucide-react";
-import { AuthSession, ensureAuthSeedUsers, getSession, login, logout, RegisterInput, registerFreeAccount } from "./auth";
+import { AuthSession, ensureAuthSeedUsers, getSession, login, logout, RegisterInput, registerFreeAccount, SESSION_EXPIRED_EVENT } from "./auth";
 
 export default function App() {
   const [currentView, setCurrentView] = useState<View>("dashboard");
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     ensureAuthSeedUsers();
     setSession(getSession());
+    const onExpired = () => {
+      setSession(null);
+      setSessionExpired(true);
+      setCurrentView((view) => (view === "analysis" ? "dashboard" : view));
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
   const isPremium = useMemo(() => session?.plan === "premium", [session]);
@@ -26,6 +34,7 @@ export default function App() {
   const onLogin = async (username: string, password: string) => {
     const authSession = await login(username, password);
     setSession(authSession);
+    setSessionExpired(false);
   };
 
   const onRegister = async (input: RegisterInput) => {
@@ -57,7 +66,7 @@ export default function App() {
       case "physical-market":
         return <PhysicalMarket />;
       case "premium":
-        return <Premium />;
+        return <Premium isPremium={isPremium} onViewChange={goToView} />;
       case "analysis":
         return isPremium ? (
           <Analysis />
@@ -101,6 +110,11 @@ export default function App() {
         <Sidebar currentView={currentView} onViewChange={goToView} session={session} />
 
         <main className="flex-1 ml-0 md:ml-64 p-4 pb-24 md:pb-6 lg:p-6 overflow-y-auto bg-transparent scrollbar-hide">
+          {sessionExpired && (
+            <p role="status" className="mb-4 rounded-lg border border-[#e9c349]/40 bg-[#1e201e] px-4 py-3 text-sm text-[#e9c349]">
+              Sua sessão expirou. Entre novamente para ver favoritos, alertas e análises.
+            </p>
+          )}
           {renderView()}
         </main>
       </div>

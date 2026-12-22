@@ -357,6 +357,7 @@ export async function getMarketData() {
         ticker: row.ticker || asset,
         asset,
         market: row.exchange || "N/A",
+        trade_date: row.trade_date,
         price: round(price),
         change,
         changePercent,

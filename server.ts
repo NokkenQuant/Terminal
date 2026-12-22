@@ -3,40 +3,13 @@ import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import { fileURLToPath } from "url";
-import { getAnalysis, getAnalysisByMacroGroup, getHistorical, getMarketData, getPhysicalMarketData, getPhysicalMarketHistory } from "./lib/supabase-data";
-
-const BR_STATES_CITIES: Record<string, string[]> = {
-  AC: ["Rio Branco", "Cruzeiro do Sul", "Sena Madureira", "Tarauaca"],
-  AL: ["Maceio", "Arapiraca", "Palmeira dos Indios", "Rio Largo"],
-  AP: ["Macapa", "Santana", "Laranjal do Jari", "Oiapoque"],
-  AM: ["Manaus", "Parintins", "Itacoatiara", "Manacapuru"],
-  BA: ["Salvador", "Feira de Santana", "Barreiras", "Luis Eduardo Magalhaes"],
-  CE: ["Fortaleza", "Caucaia", "Juazeiro do Norte", "Sobral"],
-  DF: ["Brasilia", "Taguatinga", "Ceilandia", "Gama"],
-  ES: ["Vitoria", "Vila Velha", "Serra", "Cariacica"],
-  GO: ["Goiania", "Rio Verde", "Jatai", "Anapolis"],
-  MA: ["Sao Luis", "Imperatriz", "Caxias", "Timon"],
-  MG: ["Belo Horizonte", "Uberlandia", "Vicosa", "Juiz de Fora"],
-  MS: ["Campo Grande", "Dourados", "Tres Lagoas", "Ponta Pora"],
-  MT: ["Cuiaba", "Rondonopolis", "Sinop", "Sorriso"],
-  PA: ["Belem", "Ananindeua", "Santarem", "Maraba"],
-  PB: ["Joao Pessoa", "Campina Grande", "Santa Rita", "Patos"],
-  PE: ["Recife", "Jaboatao dos Guararapes", "Olinda", "Caruaru"],
-  PI: ["Teresina", "Parnaiba", "Picos", "Floriano"],
-  PR: ["Curitiba", "Londrina", "Maringa", "Cascavel"],
-  RJ: ["Rio de Janeiro", "Niteroi", "Petropolis", "Campos dos Goytacazes"],
-  RN: ["Natal", "Mossoro", "Parnamirim", "Caico"],
-  RO: ["Porto Velho", "Ji-Parana", "Ariquemes", "Vilhena"],
-  RR: ["Boa Vista", "Rorainopolis", "Caracarai", "Mucajai"],
-  RS: ["Porto Alegre", "Caxias do Sul", "Passo Fundo", "Pelotas"],
-  SC: ["Florianopolis", "Joinville", "Blumenau", "Chapeco"],
-  SE: ["Aracaju", "Nossa Senhora do Socorro", "Lagarto", "Itabaiana"],
-  SP: ["Sao Paulo", "Campinas", "Ribeirao Preto", "Santos"],
-  TO: ["Palmas", "Araguaina", "Gurupi", "Porto Nacional"],
-};
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^\(\d{2}\)\s\d{4,5}-\d{4}$/;
+import analysisHandler from "./api/analysis";
+import assetAnalysisHandler from "./api/analysis/[symbol]";
+import loginHandler from "./api/auth/login";
+import profileHandler from "./api/auth/profile";
+import registerHandler from "./api/auth/register";
+import { getHistorical, getMarketData, getPhysicalMarketData, getPhysicalMarketHistory } from "./lib/supabase-data";
+import { addPriceAlert, addWatchlist, createMercadoPagoCheckout, listPriceAlerts, listWatchlist, removeWatchlist, send } from "./lib/user-api";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -110,274 +83,15 @@ async function startServer() {
     }
   };
 
-  app.post("/api/auth/register", async (req, res) => {
-    try {
-      const { supabaseUrl, serviceRoleKey, anonKey } = getSupabaseEnv();
-      if (!supabaseUrl || !serviceRoleKey || !anonKey) {
-        res.status(500).json({ error: "SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY/SUPABASE_ANON_KEY nao configurados." });
-        return;
-      }
+  // Mesmos handlers da Vercel, para que o ambiente local nao divirja da producao.
+  app.post("/api/auth/register", registerHandler);
+  app.post("/api/auth/login", loginHandler);
+  app.get("/api/auth/profile", profileHandler);
+  app.get("/api/analysis", analysisHandler);
+  app.get("/api/analysis/:symbol", (req, res) =>
+    assetAnalysisHandler({ method: req.method, headers: req.headers, query: { ...req.query, symbol: req.params.symbol } }, res));
 
-      const {
-        username,
-        password,
-        fullName,
-        email,
-        age,
-        sex,
-        phone,
-        city,
-        state,
-        country,
-      } = req.body || {};
-
-      if (!username || String(username).trim().length < 4) {
-        res.status(400).json({ error: "Usuario invalido." });
-        return;
-      }
-      if (!password || String(password).length < 4) {
-        res.status(400).json({ error: "Senha invalida." });
-        return;
-      }
-      if (!fullName || !String(fullName).trim()) {
-        res.status(400).json({ error: "Nome completo obrigatorio." });
-        return;
-      }
-      if (!email || !EMAIL_REGEX.test(String(email).trim())) {
-        res.status(400).json({ error: "Email invalido." });
-        return;
-      }
-      if (!Number.isFinite(Number(age)) || Number(age) < 13 || Number(age) > 120) {
-        res.status(400).json({ error: "Idade invalida." });
-        return;
-      }
-      if (sex !== "Masculino" && sex !== "Feminino") {
-        res.status(400).json({ error: "Sexo invalido." });
-        return;
-      }
-      if (!phone || !PHONE_REGEX.test(String(phone).trim())) {
-        res.status(400).json({ error: "Telefone invalido. Use formato (DD) 99999-9999." });
-        return;
-      }
-      if (!state || !BR_STATES_CITIES[String(state)]) {
-        res.status(400).json({ error: "Estado invalido." });
-        return;
-      }
-      if (!city || !BR_STATES_CITIES[String(state)].includes(String(city))) {
-        res.status(400).json({ error: "Cidade invalida para o estado selecionado." });
-        return;
-      }
-
-      const emailRedirectTo = `${process.env.APP_BASE_URL || "http://localhost:3000"}/`;
-      const createUserResp = await fetch(`${supabaseUrl}/auth/v1/signup`, {
-        method: "POST",
-        headers: {
-          apikey: anonKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email: String(email).trim().toLowerCase(),
-          password,
-          data: {
-            username: String(username).trim(),
-            full_name: String(fullName).trim(),
-            plan: "free",
-          },
-          options: {
-            emailRedirectTo,
-          },
-        }),
-      });
-
-      if (!createUserResp.ok) {
-        const errorBody = await createUserResp.text();
-        res.status(400).json({ error: `Falha ao criar usuario no Auth: ${errorBody}` });
-        return;
-      }
-
-      const createdUser = await createUserResp.json();
-      const userId = createdUser?.user?.id;
-      if (!userId) {
-        res.status(500).json({ error: "Auth user criado sem id." });
-        return;
-      }
-
-      const profileResp = await fetch(`${supabaseUrl}/rest/v1/profiles`, {
-        method: "POST",
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates,return=representation",
-        },
-        body: JSON.stringify([
-          {
-            id: userId,
-            full_name: String(fullName).trim(),
-            email: String(email).trim().toLowerCase(),
-            age: Number(age),
-            sex,
-            phone: String(phone).trim(),
-            city: String(city),
-            state: String(state),
-            country: country ? String(country) : "Brasil",
-          },
-        ]),
-      });
-
-      if (!profileResp.ok) {
-        const errorBody = await profileResp.text();
-        res.status(400).json({ error: `Falha ao inserir profile: ${errorBody}` });
-        return;
-      }
-
-      await fetch(`${supabaseUrl}/rest/v1/subscriptions`, {
-        method: "POST",
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates",
-        },
-        body: JSON.stringify([
-          {
-            user_id: userId,
-            plan: "free",
-            status: "active",
-          },
-        ]),
-      });
-
-      res.json({
-        user: {
-          username,
-          plan: "free",
-        },
-        confirmation_email_sent: true,
-      });
-    } catch (error) {
-      console.error("Auth register error:", error);
-      res.status(500).json({ error: "Falha ao registrar usuario." });
-    }
-  });
-
-  app.post("/api/auth/login", async (req, res) => {
-    try {
-      const { supabaseUrl, serviceRoleKey } = getSupabaseEnv();
-      if (!supabaseUrl || !serviceRoleKey) {
-        res.status(500).json({ error: "SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY nao configurados." });
-        return;
-      }
-
-      const { username, password } = req.body || {};
-      if (!username || !password || !EMAIL_REGEX.test(String(username).trim())) {
-        res.status(400).json({ error: "Use um email valido no login." });
-        return;
-      }
-
-      const tokenResp = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
-        method: "POST",
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email: String(username).trim().toLowerCase(),
-          password,
-        }),
-      });
-
-      if (!tokenResp.ok) {
-        const errorBody = await tokenResp.text();
-        res.status(401).json({ error: `Login invalido: ${errorBody}` });
-        return;
-      }
-
-      const tokenData = await tokenResp.json();
-      const userId = tokenData?.user?.id;
-      let plan: "free" | "premium" = "free";
-      if (userId) {
-      const subsResp = await fetch(
-        `${supabaseUrl}/rest/v1/subscriptions?select=plan,status&user_id=eq.${userId}&status=eq.active&order=updated_at.desc&limit=20`,
-          {
-            method: "GET",
-            headers: {
-              apikey: serviceRoleKey,
-              Authorization: `Bearer ${serviceRoleKey}`,
-            },
-          }
-        );
-        if (subsResp.ok) {
-          const subs = await subsResp.json();
-          if (Array.isArray(subs) && subs.some((s: any) => s?.plan === "premium" && s?.status === "active")) {
-            plan = "premium";
-          }
-        }
-      }
-      res.json({
-        user: {
-          username: tokenData?.user?.user_metadata?.username || String(username).trim().toLowerCase(),
-          plan,
-          access_token: tokenData?.access_token || "",
-        },
-      });
-    } catch (error) {
-      console.error("Auth login error:", error);
-      res.status(500).json({ error: "Falha ao autenticar usuario." });
-    }
-  });
-
-  app.get("/api/auth/profile", async (req, res) => {
-    try {
-      const { supabaseUrl, serviceRoleKey } = getSupabaseEnv();
-      const authHeader = String(req.headers.authorization || "");
-      const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
-      if (!token) {
-        res.status(401).json({ error: "Token ausente." });
-        return;
-      }
-
-      const userResp = await fetch(`${supabaseUrl}/auth/v1/user`, {
-        method: "GET",
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      if (!userResp.ok) {
-        res.status(401).json({ error: "Token invalido." });
-        return;
-      }
-      const authUser = await userResp.json();
-      const userId = authUser?.id;
-      if (!userId) {
-        res.status(404).json({ error: "Usuario nao encontrado." });
-        return;
-      }
-
-      const profileResp = await fetch(`${supabaseUrl}/rest/v1/profiles?select=*&id=eq.${userId}&limit=1`, {
-        method: "GET",
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-        },
-      });
-      const profiles = profileResp.ok ? await profileResp.json() : [];
-      const profile = Array.isArray(profiles) ? profiles[0] || null : null;
-
-      res.json({
-        username: authUser?.user_metadata?.username || authUser?.email || "",
-        email: authUser?.email || profile?.email || "",
-        profile,
-      });
-    } catch (error) {
-      console.error("Auth profile error:", error);
-      res.status(500).json({ error: "Falha ao carregar perfil." });
-    }
-  });
-
-  app.get("/api/watchlist", async (req, res) => {
+  app.get("/api/legacy/watchlist", async (req, res) => {
     try {
       const { supabaseUrl, serviceRoleKey } = getSupabaseEnv();
       const authHeader = String(req.headers.authorization || "");
@@ -399,7 +113,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/payments/mercadopago/checkout", async (req, res) => {
+  app.post("/api/legacy/payments/mercadopago/checkout", async (req, res) => {
     try {
       const { accessToken, planAmount, currency } = getMercadoPagoEnv();
       if (!accessToken) {
@@ -503,7 +217,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/watchlist", async (req, res) => {
+  app.post("/api/legacy/watchlist", async (req, res) => {
     try {
       const { supabaseUrl, serviceRoleKey } = getSupabaseEnv();
       const authHeader = String(req.headers.authorization || "");
@@ -532,7 +246,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/watchlist/:asset", async (req, res) => {
+  app.delete("/api/legacy/watchlist/:asset", async (req, res) => {
     try {
       const { supabaseUrl, serviceRoleKey } = getSupabaseEnv();
       const authHeader = String(req.headers.authorization || "");
@@ -557,7 +271,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/price-alerts", async (req, res) => {
+  app.get("/api/legacy/price-alerts", async (req, res) => {
     try {
       const { supabaseUrl, serviceRoleKey } = getSupabaseEnv();
       const authHeader = String(req.headers.authorization || "");
@@ -589,7 +303,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/price-alerts", async (req, res) => {
+  app.post("/api/legacy/price-alerts", async (req, res) => {
     try {
       const { supabaseUrl, serviceRoleKey } = getSupabaseEnv();
       const authHeader = String(req.headers.authorization || "");
@@ -634,6 +348,14 @@ async function startServer() {
     }
   });
 
+  // Shared user handlers: the same service functions back Express and Vercel.
+  app.get("/api/watchlist", async (req, res) => send(res, await listWatchlist(req.headers.authorization)));
+  app.post("/api/watchlist", async (req, res) => send(res, await addWatchlist(req.headers.authorization, req.body)));
+  app.delete("/api/watchlist/:asset", async (req, res) => send(res, await removeWatchlist(req.headers.authorization, req.params.asset)));
+  app.get("/api/price-alerts", async (req, res) => send(res, await listPriceAlerts(req.headers.authorization)));
+  app.post("/api/price-alerts", async (req, res) => send(res, await addPriceAlert(req.headers.authorization, req.body)));
+  app.post("/api/payments/mercadopago/checkout", async (req, res) => send(res, await createMercadoPagoCheckout(req.headers.authorization)));
+
   app.get("/api/market-data", async (_req, res) => {
     try {
       const data = await getMarketData();
@@ -641,29 +363,6 @@ async function startServer() {
     } catch (error) {
       console.error("Market data error:", error);
       res.status(500).json({ error: "Failed to fetch market data from Supabase" });
-    }
-  });
-
-  app.get("/api/analysis", async (req, res) => {
-    try {
-      const macroGroup = String(req.query.macro_group || req.query.macroGroup || "SOJA");
-      const selectedDate = req.query.date ? String(req.query.date) : undefined;
-      const data = await getAnalysisByMacroGroup(macroGroup, selectedDate);
-      res.json(data);
-    } catch (error) {
-      console.error("Macro analysis data error:", error);
-      res.status(500).json({ error: "Failed to fetch macro analysis data from Supabase" });
-    }
-  });
-
-  app.get("/api/analysis/:symbol", async (req, res) => {
-    try {
-      const selectedDate = req.query.date ? String(req.query.date) : undefined;
-      const data = await getAnalysis(req.params.symbol, selectedDate);
-      res.json(data);
-    } catch (error) {
-      console.error("Analysis data error:", error);
-      res.status(500).json({ error: "Failed to fetch analysis data from Supabase" });
     }
   });
 

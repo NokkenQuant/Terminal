@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { AuthSession, getPriceAlertsAsync, getWatchlistAssetsAsync, PriceAlert } from "../auth";
+import { formatIsoDate } from "../dates";
 
 type ProfileProps = {
   session: AuthSession | null;
@@ -128,7 +129,7 @@ export default function Profile({ session }: ProfileProps) {
           {alerts.length
             ? alerts
                 .slice(0, 10)
-                .map((a) => `${a.asset} alvo ${a.targetPrice} (${a.direction === "above" ? "acima" : "abaixo"}) ate ${new Date(a.expiresAt).toLocaleDateString("pt-BR")}`)
+                .map((a) => `${a.asset} alvo ${a.targetPrice} (${a.direction === "above" ? "acima" : "abaixo"}) ate ${formatIsoDate(a.expiresAt)}`)
                 .join(", ")
             : "Nenhum alerta configurado."}
         </p>

@@ -109,8 +109,12 @@ export default async function handler(req: any, res: any) {
     }
 
     const createdUser = await createUserResp.json();
-    const userId = createdUser?.user?.id;
-    if (!userId) {
+    // Com confirmacao por e-mail ativa, o Supabase devolve o usuario na raiz da resposta.
+    const createdAuthUser = createdUser?.user || createdUser;
+    const userId = createdAuthUser?.id;
+    // identities vazio = e-mail ja existente (resposta ofuscada, com id ficticio).
+    const isObfuscated = Array.isArray(createdAuthUser?.identities) && createdAuthUser.identities.length === 0;
+    if (!userId || isObfuscated) {
       // Supabase pode retornar signup sem user id em cenarios de protecao contra enumeracao.
       // Nesses casos seguimos com mensagem de confirmacao para nao bloquear UX.
       res.status(200).json({

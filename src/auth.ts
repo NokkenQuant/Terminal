@@ -157,46 +157,56 @@ function requireSessionToken(): string {
   return session.token;
 }
 
+export const SESSION_EXPIRED_EVENT = "agri-terminal:session-expired";
+
+/** fetch autenticado. Em 401 encerra a sessao local, para nao exibir listas vazias como se fossem reais. */
+export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(url, {
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${requireSessionToken()}` },
+  });
+  if (response.status === 401) {
+    logout();
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    throw new Error("Sua sessao expirou. Entre novamente.");
+  }
+  return response;
+}
+
 export async function getWatchlistAssetsAsync(): Promise<string[]> {
-  const token = requireSessionToken();
-  const resp = await fetch("/api/watchlist", { headers: { Authorization: `Bearer ${token}` } });
+  const resp = await authFetch("/api/watchlist");
   if (!resp.ok) throw new Error("Falha ao carregar watchlist.");
   const payload = await resp.json();
   return Array.isArray(payload?.assets) ? payload.assets : [];
 }
 
 export async function addWatchlistAssetAsync(asset: string): Promise<void> {
-  const token = requireSessionToken();
-  const resp = await fetch("/api/watchlist", {
+  const resp = await authFetch("/api/watchlist", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ asset }),
   });
   if (!resp.ok) throw new Error("Falha ao salvar watchlist.");
 }
 
 export async function removeWatchlistAssetAsync(asset: string): Promise<void> {
-  const token = requireSessionToken();
-  const resp = await fetch(`/api/watchlist/${encodeURIComponent(asset)}`, {
+  const resp = await authFetch(`/api/watchlist/${encodeURIComponent(asset)}`, {
     method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
   });
   if (!resp.ok) throw new Error("Falha ao remover watchlist.");
 }
 
 export async function getPriceAlertsAsync(): Promise<PriceAlert[]> {
-  const token = requireSessionToken();
-  const resp = await fetch("/api/price-alerts", { headers: { Authorization: `Bearer ${token}` } });
+  const resp = await authFetch("/api/price-alerts");
   if (!resp.ok) throw new Error("Falha ao carregar alertas.");
   const payload = await resp.json();
   return Array.isArray(payload?.alerts) ? payload.alerts : [];
 }
 
 export async function addPriceAlertAsync(payload: PriceAlert): Promise<void> {
-  const token = requireSessionToken();
-  const resp = await fetch("/api/price-alerts", {
+  const resp = await authFetch("/api/price-alerts", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   if (!resp.ok) {

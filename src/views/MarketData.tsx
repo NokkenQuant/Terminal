@@ -3,12 +3,15 @@ import { motion } from 'motion/react';
 import { Search, Filter, FileDown, Bell, Star, Ship, Info, RefreshCw, ArrowDownToLine, X } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip } from 'recharts';
 import { addPriceAlertAsync, addWatchlistAssetAsync, AlertDirection, AuthSession, getPriceAlertsAsync, getWatchlistAssetsAsync, PriceAlert, removeWatchlistAssetAsync } from '../auth';
+import ReferenceDate from '../components/ReferenceDate';
+import { formatIsoDate } from '../dates';
 
 interface CommodityData {
   name: string;
   ticker: string;
   asset: string;
   market: string;
+  trade_date?: string;
   price: number;
   change: number;
   changePercent: number;
@@ -58,7 +61,7 @@ export default function MarketData({ session }: MarketDataProps) {
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     .filter((point) => !chartStartDate || point.date >= chartStartDate)
     .map((point) => ({
-      date: new Date(point.date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+      date: formatIsoDate(point.date).slice(0, 5),
       close: point.close ?? null,
       high: point.high ?? null,
       low: point.low ?? null,
@@ -109,8 +112,8 @@ export default function MarketData({ session }: MarketDataProps) {
   }, [session]);
 
   const downloadCSV = () => {
-    const headers = ["Nome", "Ticker", "Mercado", "Preço", "Variação", "% Variação"];
-    const rows = data.map(c => [c.name, c.ticker, c.market, c.price, c.change, c.changePercent]);
+    const headers = ["Nome", "Ticker", "Mercado", "Data de referência", "Preço", "Variação", "% Variação"];
+    const rows = data.map(c => [c.name, c.ticker, c.market, c.trade_date || '', c.price, c.change, c.changePercent]);
     
     const csvContent = [
       headers.join(","),
@@ -165,7 +168,7 @@ export default function MarketData({ session }: MarketDataProps) {
     
     const headers = ["Data", "Abertura", "Maxima", "Minima", "Fechamento", "Volume"];
     const rows = historicalData.map(h => [
-      new Date(h.date).toLocaleDateString(),
+      formatIsoDate(h.date),
       h.open?.toFixed(2),
       h.high?.toFixed(2),
       h.low?.toFixed(2),
@@ -371,7 +374,7 @@ export default function MarketData({ session }: MarketDataProps) {
                   {alerts.length
                     ? alerts
                         .slice(0, 3)
-                        .map((a) => `${a.asset} alvo ${Number(a.targetPrice).toLocaleString('pt-BR')} ate ${new Date(a.expiresAt).toLocaleDateString('pt-BR')}`)
+                        .map((a) => `${a.asset} alvo ${Number(a.targetPrice).toLocaleString('pt-BR')} ate ${formatIsoDate(a.expiresAt)}`)
                         .join(', ')
                     : 'Sem alertas salvos.'}
                 </p>
@@ -427,7 +430,10 @@ export default function MarketData({ session }: MarketDataProps) {
                   <td className="px-4 py-4">
                     <span className="px-2 py-1 bg-[#0d0f0d] rounded text-[10px] font-bold border border-[#434843]/10">{c.market}</span>
                   </td>
-                  <td className="px-4 py-4 text-right tabular-nums font-bold">{c.price.toLocaleString()}</td>
+                  <td className="px-4 py-4 text-right tabular-nums font-bold">
+                    {c.price.toLocaleString('pt-BR')}
+                    <div className="font-normal"><ReferenceDate date={c.trade_date} /></div>
+                  </td>
                   <td className={`px-4 py-4 text-right tabular-nums ${c.change > 0 ? 'text-[#a1d494]' : 'text-[#ffb4ab]'}`}>
                     {c.change > 0 ? '+' : ''}{c.change.toFixed(2)}
                   </td>
@@ -532,7 +538,7 @@ export default function MarketData({ session }: MarketDataProps) {
                 }}
                 className="mt-2 px-3 py-1 text-xs rounded bg-[#0d0f0d] border border-[#434843]/30 text-[#e2e3df] hover:border-[#a1d494]/60"
               >
-                Data inicial: {chartStartDate ? new Date(chartStartDate).toLocaleDateString('pt-BR') : 'Selecionar'}
+                Data inicial: {chartStartDate ? formatIsoDate(chartStartDate) : 'Selecionar'}
               </button>
             </div>
           </div>
@@ -575,71 +581,6 @@ export default function MarketData({ session }: MarketDataProps) {
           </div>
         </section>
       )}
-
-      {/* Grade de Insights Inferior */}
-      <section className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="md:col-span-2 bg-[#1a1c1a] rounded-2xl p-6 relative overflow-hidden border border-[#434843]/10">
-          <div className="absolute inset-0 bg-[#a1d494]/5 pointer-events-none"></div>
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="font-headline font-bold text-lg text-[#e2e3df]">Rastreador de Premios Logisticos</h2>
-            <span className="text-xs font-bold text-[#a1d494] flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#a1d494] animate-pulse"></span> CORRELACAO AO VIVO
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-8">
-            <div>
-              <p className="text-[10px] uppercase font-bold text-[#c3c8c1] mb-4">Indice de Frete (Graneis Solidos)</p>
-              <div className="flex items-end gap-2 mb-2">
-                <span className="text-3xl font-headline font-extrabold tabular-nums text-[#e2e3df]">2.410</span>
-                <span className="text-[#ffb4ab] text-sm font-bold pb-1 flex items-center">-1,2%</span>
-              </div>
-              <div className="h-1 bg-[#333533] rounded-full overflow-hidden">
-                <div className="h-full bg-[#ffb4ab]" style={{ width: '65%' }}></div>
-              </div>
-            </div>
-            <div>
-              <p className="text-[10px] uppercase font-bold text-[#c3c8c1] mb-4">Media de Sobretaxa de Combustivel</p>
-              <div className="flex items-end gap-2 mb-2">
-                <span className="text-3xl font-headline font-extrabold tabular-nums text-[#e2e3df]">1,18</span>
-                <span className="text-[#a1d494] text-sm font-bold pb-1 flex items-center">+0,5%</span>
-              </div>
-              <div className="h-1 bg-[#333533] rounded-full overflow-hidden">
-                <div className="h-full bg-[#a1d494]" style={{ width: '42%' }}></div>
-              </div>
-            </div>
-          </div>
-          <div className="mt-8 h-32 bg-[#0d0f0d] rounded-xl flex items-center justify-center border border-[#434843]/10">
-            <p className="text-[#c3c8c1] italic text-xs">Carregando visualização de spread logístico dinâmico...</p>
-          </div>
-        </div>
-
-        <div className="bg-[#0d0f0d] rounded-2xl p-6 border border-[#434843]/10">
-          <h2 className="font-headline font-bold text-lg text-[#e2e3df] mb-6">Alertas Criticos</h2>
-          <div className="space-y-4">
-            <div className="flex gap-4 group cursor-pointer">
-              <div className="w-10 h-10 rounded-lg bg-[#93000a]/30 flex items-center justify-center shrink-0">
-                <Info size={18} className="text-[#ffb4ab]" />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-[#e2e3df] leading-tight">Gargalo Logistico no Mato Grosso</h4>
-                <p className="text-xs text-[#c3c8c1] mt-1">Premios de transporte rodoviario subiram 14% na regiao de MT.</p>
-              </div>
-            </div>
-            <div className="flex gap-4 group cursor-pointer">
-              <div className="w-10 h-10 rounded-lg bg-[#3a2800]/30 flex items-center justify-center shrink-0">
-                <Star size={18} className="text-[#a1d494]" />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-[#e2e3df] leading-tight">Fraqueza na Base do Milho Argentino</h4>
-                <p className="text-xs text-[#c3c8c1] mt-1">Estreitamento da base devido a melhoria nas perspectivas climticas.</p>
-              </div>
-            </div>
-          </div>
-          <button className="w-full mt-6 py-2 border border-[#434843]/20 rounded-lg text-xs font-bold text-[#c3c8c1] hover:bg-[#1e201e] transition-colors">
-            Ver Todas as Noticias e Alertas
-          </button>
-        </div>
-      </section>
 
       {/* Modal de Historico */}
       {showHistoryModal && selectedAsset && (
@@ -721,7 +662,7 @@ export default function MarketData({ session }: MarketDataProps) {
                     </tr>
                   ) : historicalData.map((h, idx) => (
                     <tr key={idx} className="hover:bg-[#333533]/50 transition-colors">
-                      <td className="px-6 py-3 font-bold">{new Date(h.date).toLocaleDateString()}</td>
+                      <td className="px-6 py-3 font-bold">{formatIsoDate(h.date)}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{h.open?.toFixed(2) || '-'}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-[#a1d494]">{h.high?.toFixed(2) || '-'}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-[#ffb4ab]">{h.low?.toFixed(2) || '-'}</td>

@@ -168,28 +168,18 @@ create policy subscriptions_select_own on public.subscriptions
 for select
 using (auth.uid() = user_id);
 
+-- Assinaturas sao gravadas apenas pelo backend (service_role). O usuario so le a propria.
 drop policy if exists subscriptions_insert_own on public.subscriptions;
-create policy subscriptions_insert_own on public.subscriptions
-for insert
-with check (auth.uid() = user_id);
-
 drop policy if exists subscriptions_update_own on public.subscriptions;
-create policy subscriptions_update_own on public.subscriptions
-for update
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
-
 drop policy if exists subscriptions_delete_own on public.subscriptions;
-create policy subscriptions_delete_own on public.subscriptions
-for delete
-using (auth.uid() = user_id);
 
 -- 6) Grants (authenticated users)
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.profiles to authenticated;
 grant select, insert, update, delete on public.watchlists to authenticated;
 grant select, insert, update, delete on public.price_alerts to authenticated;
-grant select, insert, update, delete on public.subscriptions to authenticated;
+revoke insert, update, delete on public.subscriptions from anon, authenticated;
+grant select on public.subscriptions to authenticated;
 
 commit;
 
