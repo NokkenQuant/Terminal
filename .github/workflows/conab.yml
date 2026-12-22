@@ -1,8 +1,8 @@
 name: Atualizar precos CONAB
 
 on:
-  schedule:
-    - cron: "0 15 * * 0,1,3,5" # 12h de Brasilia: domingo, segunda, quarta e sexta
+  # Sem agenda: o portal da CONAB nao responde aos servidores do GitHub.
+  # A coleta automatica roda no Windows; ver scripts/agendar_conab.ps1.
   workflow_dispatch:
 
 permissions:

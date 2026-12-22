@@ -145,8 +145,12 @@ def main():
     parser.add_argument("--env-file", help="arquivo com SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY")
     parser.add_argument("--max-age-days", type=int, default=21)
     parser.add_argument("--dry-run", action="store_true", help="valida sem enviar")
+    parser.add_argument("--log-file", help="grava a saida desta execucao no arquivo (uso no agendador)")
     args = parser.parse_args()
 
+    if args.log_file:
+        sys.stdout = sys.stderr = open(args.log_file, "w", encoding="utf-8", buffering=1)
+        print(f"Inicio: {datetime.now():%d/%m/%Y %H:%M}")
     if args.file:
         with open(args.file, "rb") as file:
             content = file.read()
